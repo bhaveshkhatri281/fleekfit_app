@@ -1,0 +1,49 @@
+name: fleekfit_app
+description: "FleekFit — A premium fashion app."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.7.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # State management
+  provider: ^6.1.1
+
+  # Navigation
+  go_router: ^13.0.0
+
+  # API calls
+  dio: ^5.4.0
+
+  # Local storage (save login token)
+  shared_preferences: ^2.2.2
+
+  # Image loading + caching
+  cached_network_image: ^3.3.1
+
+  # SVG support (for FF logo)
+  flutter_svg: ^2.0.10
+
+  # Google Fonts (typography)
+  google_fonts: ^6.1.0
+
+  # Loading skeleton shimmer effect
+  shimmer: ^3.0.0
+
+  # Onboarding page dot indicator
+  smooth_page_indicator: ^1.1.0
+
+  # Lottie animations
+  lottie: ^3.0.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
