@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
+import '../../core/widgets/progressive_image.dart';
 import '../cart/cart_provider.dart';
 import '../cart/cart_screen.dart';
 import '../discover/discover_screen.dart';
@@ -10,61 +11,14 @@ import '../wishlist/wishlist_provider.dart';
 import '../wishlist/wishlist_screen.dart';
 import '../orders/orders_screen.dart';
 import '../profile/profile_screen.dart';
-import '../product/product_model.dart';
 import '../product/product_screen.dart';
-
-// ─── Mock data ───
-
-class _Product {
-  final String name;
-  final String price;
-  final String category;
-  final Color placeholderColor;
-
-  const _Product({
-    required this.name,
-    required this.price,
-    this.category = 'FASHION',
-    required this.placeholderColor,
-  });
-}
-
-const _newArrivals = [
-  _Product(name: 'Linen Oversized Shirt', price: '₹3,490', category: 'TOPS', placeholderColor: Color(0xFFE8E0D0)),
-  _Product(name: 'Relaxed Wool Trousers', price: '₹4,990', category: 'BOTTOMS', placeholderColor: Color(0xFFD5CFC5)),
-  _Product(name: 'Cashmere Crew Knit', price: '₹6,290', category: 'KNITWEAR', placeholderColor: Color(0xFFE0D8CC)),
-  _Product(name: 'Cotton Poplin Dress', price: '₹3,990', category: 'DRESSES', placeholderColor: Color(0xFFD8D2C8)),
-  _Product(name: 'Silk Blend Camisole', price: '₹2,790', category: 'TOPS', placeholderColor: Color(0xFFE5DDD1)),
-];
-
-const _trending = [
-  _Product(name: 'Structured Blazer', price: '₹7,490', category: 'OUTERWEAR', placeholderColor: Color(0xFFD5CFC5)),
-  _Product(name: 'Pleated Midi Skirt', price: '₹3,290', category: 'BOTTOMS', placeholderColor: Color(0xFFE0D8CC)),
-  _Product(name: 'Merino Turtleneck', price: '₹4,490', category: 'KNITWEAR', placeholderColor: Color(0xFFE8E0D0)),
-  _Product(name: 'Wide Leg Culottes', price: '₹3,790', category: 'BOTTOMS', placeholderColor: Color(0xFFD8D2C8)),
-  _Product(name: 'Draped Coat', price: '₹9,990', category: 'OUTERWEAR', placeholderColor: Color(0xFFD2CCC2)),
-  _Product(name: 'Ribbed Tank', price: '₹1,490', category: 'TOPS', placeholderColor: Color(0xFFE5DDD1)),
-];
-
-class _Collection {
-  final String name;
-  final String season;
-  final Color placeholderColor;
-
-  const _Collection({
-    required this.name,
-    required this.season,
-    required this.placeholderColor,
-  });
-}
-
-const _collections = [
-  _Collection(name: 'The Essentials', season: 'SPRING / SUMMER 2025', placeholderColor: Color(0xFF3A3530)),
-  _Collection(name: 'After Hours', season: 'EVENING EDIT', placeholderColor: Color(0xFF2E2820)),
-  _Collection(name: 'Quiet Luxury', season: 'AUTUMN / WINTER 2025', placeholderColor: Color(0xFF2A2A2A)),
-];
-
-const _categories = ['All', 'New Arrivals', 'Tops', 'Bottoms', 'Outerwear', 'Accessories'];
+import '../search/search_screen.dart';
+import 'models/product_model.dart';
+import 'models/collection_model.dart';
+import 'providers/product_provider.dart';
+import 'widgets/category_selector.dart';
+import 'widgets/editorial_collection_banner.dart';
+import 'widgets/product_shimmer.dart';
 
 // ═══════════════════════════════════════════════════════
 //  HOME SCREEN — Main shell with bottom navigation
@@ -130,7 +84,9 @@ class _HomeScreenState extends State<HomeScreen> {
               _navItem(0, Icons.home_outlined, Icons.home_outlined),
               _navItem(1, Icons.explore_outlined, Icons.explore_outlined),
               _navItem(2, Icons.favorite_border, Icons.favorite_border),
-              _navItem(3, Icons.shopping_bag_outlined, Icons.shopping_bag_outlined, badge: cart.itemCount),
+              _navItem(3, Icons.shopping_bag_outlined,
+                  Icons.shopping_bag_outlined,
+                  badge: cart.itemCount),
               _navItem(4, Icons.person_outline, Icons.person_outline),
             ],
           ),
@@ -139,7 +95,8 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _navItem(int index, IconData icon, IconData activeIcon, {int badge = 0}) {
+  Widget _navItem(int index, IconData icon, IconData activeIcon,
+      {int badge = 0}) {
     final isActive = _currentTab == index;
     return GestureDetector(
       onTap: () => setState(() => _currentTab = index),
@@ -152,14 +109,16 @@ class _HomeScreenState extends State<HomeScreen> {
             Icon(
               isActive ? activeIcon : icon,
               size: 22,
-              color: isActive ? AppColors.matteBlack : AppColors.mutedNeutral,
+              color:
+                  isActive ? AppColors.matteBlack : AppColors.mutedNeutral,
             ),
             if (badge > 0)
               Positioned(
                 top: -4,
                 right: -8,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                   decoration: const BoxDecoration(
                     color: AppColors.matteBlack,
                     shape: BoxShape.circle,
@@ -182,7 +141,7 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 // ═══════════════════════════════════════════════════════
-//  HOME CONTENT — Scrollable editorial feed
+//  HOME CONTENT — Scrollable editorial feed (data-driven)
 // ═══════════════════════════════════════════════════════
 
 class _HomeContent extends StatefulWidget {
@@ -194,7 +153,6 @@ class _HomeContent extends StatefulWidget {
 
 class _HomeContentState extends State<_HomeContent> {
   final ScrollController _scrollController = ScrollController();
-  int _activeCategory = 0;
   bool _scrolledPastHero = false;
 
   @override
@@ -219,52 +177,137 @@ class _HomeContentState extends State<_HomeContent> {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        // ─── Scrollable content ───
-        CustomScrollView(
-          controller: _scrollController,
-          slivers: [
-            // Section 1: Hero Banner
-            SliverToBoxAdapter(child: _buildHeroBanner(context)),
+    return Consumer<ProductProvider>(
+      builder: (context, provider, _) {
+        if (provider.isLoadingHome && provider.featuredProducts.isEmpty) {
+          return Container(
+            color: AppColors.softWhite,
+            child: const SingleChildScrollView(
+              child: ProductShimmer(),
+            ),
+          );
+        }
 
-            // Section 2: Category pills
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 28),
-                child: _buildCategoryPills(),
+        if (provider.hasError && provider.featuredProducts.isEmpty) {
+          return _buildErrorState(context, provider);
+        }
+
+        return Stack(
+          children: [
+            // ─── Scrollable content ───
+            RefreshIndicator(
+              onRefresh: provider.refresh,
+              color: AppColors.matteBlack,
+              backgroundColor: AppColors.softWhite,
+              child: CustomScrollView(
+                controller: _scrollController,
+                physics: const AlwaysScrollableScrollPhysics(
+                    parent: BouncingScrollPhysics()),
+                slivers: [
+                  // Section 1: Hero Banner
+                  SliverToBoxAdapter(
+                      child: _buildHeroBanner(context)),
+
+                  // Section 2: Category pills
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 28),
+                      child: CategorySelector(categories: provider.categories),
+                    ),
+                  ),
+
+                  // Section 3: Featured Products
+                  if (provider.featuredProducts.isNotEmpty)
+                    SliverToBoxAdapter(
+                        child: _buildProductSection(
+                      'Featured',
+                      provider.featuredProducts,
+                    )),
+
+                  // Spacing
+                  const SliverToBoxAdapter(child: SizedBox(height: 44)),
+
+                  // Section 4: Trending Now (Masonry Grid)
+                  if (provider.trendingProducts.isNotEmpty)
+                    SliverToBoxAdapter(
+                        child: _buildTrendingGrid(provider.trendingProducts)),
+
+                  // Spacing
+                  const SliverToBoxAdapter(child: SizedBox(height: 44)),
+
+                  // Section 5: Editorial Collections
+                  if (provider.collections.isNotEmpty)
+                    SliverToBoxAdapter(
+                        child: _buildCollections(provider.collections)),
+
+                  // Bottom padding for nav bar
+                  const SliverToBoxAdapter(child: SizedBox(height: 32)),
+                ],
               ),
             ),
 
-            // Section 3: New Arrivals
-            SliverToBoxAdapter(child: _buildNewArrivals()),
-
-            // Spacing
-            const SliverToBoxAdapter(child: SizedBox(height: 44)),
-
-            // Section 4: Featured Editorial Banner
-            SliverToBoxAdapter(child: _buildEditorialBanner(context)),
-
-            // Spacing
-            const SliverToBoxAdapter(child: SizedBox(height: 44)),
-
-            // Section 5: Trending Now
-            SliverToBoxAdapter(child: _buildTrendingNow()),
-
-            // Spacing
-            const SliverToBoxAdapter(child: SizedBox(height: 44)),
-
-            // Section 6: Collections
-            SliverToBoxAdapter(child: _buildCollections()),
-
-            // Bottom padding for nav bar
-            const SliverToBoxAdapter(child: SizedBox(height: 32)),
+            // ─── Fixed top nav bar ───
+            _buildTopNavBar(context),
           ],
-        ),
+        );
+      },
+    );
+  }
 
-        // ─── Fixed top nav bar ───
-        _buildTopNavBar(context),
-      ],
+  // ─── Error State ───
+
+  Widget _buildErrorState(BuildContext context, ProductProvider provider) {
+    return Container(
+      color: AppColors.softWhite,
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 48),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Something went awry.',
+                style: AppTypography.heading.copyWith(
+                  fontSize: 22,
+                  color: AppColors.matteBlack,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                provider.errorMessage ?? 'Please try again.',
+                style: GoogleFonts.manrope(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w400,
+                  color: AppColors.mutedNeutral,
+                  height: 1.5,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 32),
+              GestureDetector(
+                onTap: () => provider.refresh(),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 28, vertical: 14),
+                  decoration: BoxDecoration(
+                    border: Border.all(
+                        color: AppColors.matteBlack, width: 0.8),
+                  ),
+                  child: Text(
+                    'RETRY',
+                    style: GoogleFonts.manrope(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                      letterSpacing: 3.0,
+                      color: AppColors.matteBlack,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -272,12 +315,14 @@ class _HomeContentState extends State<_HomeContent> {
 
   Widget _buildTopNavBar(BuildContext context) {
     final topPadding = MediaQuery.of(context).padding.top;
-    final iconColor = _scrolledPastHero ? AppColors.matteBlack : AppColors.softWhite;
+    final iconColor =
+        _scrolledPastHero ? AppColors.matteBlack : AppColors.softWhite;
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 250),
       curve: Curves.easeInOut,
-      padding: EdgeInsets.only(top: topPadding, left: 20, right: 20),
+      padding:
+          EdgeInsets.only(top: topPadding, left: 20, right: 20),
       height: topPadding + 56,
       decoration: BoxDecoration(
         color: _scrolledPastHero
@@ -286,7 +331,8 @@ class _HomeContentState extends State<_HomeContent> {
         boxShadow: _scrolledPastHero
             ? [
                 BoxShadow(
-                  color: AppColors.matteBlack.withValues(alpha: 0.05),
+                  color:
+                      AppColors.matteBlack.withValues(alpha: 0.05),
                   blurRadius: 8,
                   offset: const Offset(0, 2),
                 ),
@@ -296,10 +342,22 @@ class _HomeContentState extends State<_HomeContent> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          // Search icon → switch to Discover tab
+          // Search icon → navigate to SearchScreen
           GestureDetector(
-            onTap: () => HomeScreen.switchTab(context, 1),
-            child: Icon(Icons.search, size: 22, color: iconColor),
+            onTap: () {
+              Navigator.of(context).push(
+                PageRouteBuilder(
+                  pageBuilder: (context, animation, secondaryAnimation) =>
+                      const SearchScreen(),
+                  transitionsBuilder: (context, animation, secondaryAnimation, child) {
+                    return FadeTransition(opacity: animation, child: child);
+                  },
+                  transitionDuration: const Duration(milliseconds: 300),
+                ),
+              );
+            },
+            child:
+                Icon(Icons.search, size: 22, color: iconColor),
           ),
 
           // Wordmark
@@ -317,13 +375,16 @@ class _HomeContentState extends State<_HomeContent> {
             onTap: () {
               Navigator.of(context).push(
                 PageRouteBuilder(
-                  pageBuilder: (context, animation, secondaryAnimation) =>
-                      const CartScreen(),
-                  transitionsBuilder:
-                      (context, animation, secondaryAnimation, child) {
-                    return FadeTransition(opacity: animation, child: child);
+                  pageBuilder:
+                      (context, animation, secondaryAnimation) =>
+                          const CartScreen(),
+                  transitionsBuilder: (context, animation,
+                      secondaryAnimation, child) {
+                    return FadeTransition(
+                        opacity: animation, child: child);
                   },
-                  transitionDuration: const Duration(milliseconds: 350),
+                  transitionDuration:
+                      const Duration(milliseconds: 350),
                 ),
               );
             },
@@ -332,7 +393,8 @@ class _HomeContentState extends State<_HomeContent> {
                 return Stack(
                   clipBehavior: Clip.none,
                   children: [
-                    Icon(Icons.shopping_bag_outlined, size: 22, color: iconColor),
+                    Icon(Icons.shopping_bag_outlined,
+                        size: 22, color: iconColor),
                     if (cart.itemCount > 0)
                       Positioned(
                         top: -4,
@@ -392,7 +454,15 @@ class _HomeContentState extends State<_HomeContent> {
         fit: StackFit.expand,
         children: [
           // Background
-          Container(color: const Color(0xFF2A2A2A)),
+          Container(
+            color: const Color(0xFF2A2A2A),
+            child: ProgressiveImage(
+              imageUrl: 'https://images.unsplash.com/photo-1490481651871-ab68de25d43d?w=800',
+              fit: BoxFit.cover,
+              color: Colors.black.withValues(alpha: 0.2),
+              colorBlendMode: BlendMode.darken,
+            ),
+          ),
 
           // Subtle gradient overlay
           Positioned(
@@ -423,16 +493,16 @@ class _HomeContentState extends State<_HomeContent> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'NEW COLLECTION',
+                  'WINTER ESSENTIALS',
                   style: AppTypography.label.copyWith(
                     fontSize: 9,
                     letterSpacing: 3.5,
-                    color: AppColors.mutedNeutral,
+                    color: AppColors.softWhite.withValues(alpha: 0.8),
                   ),
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'The Edit.',
+                  'Less is Luxury.',
                   style: AppTypography.display.copyWith(
                     fontSize: 42,
                     color: AppColors.softWhite,
@@ -444,7 +514,8 @@ class _HomeContentState extends State<_HomeContent> {
                   'Curated looks for the modern wardrobe.',
                   style: AppTypography.body.copyWith(
                     fontSize: 13,
-                    color: AppColors.softWhite.withValues(alpha: 0.7),
+                    color: AppColors.softWhite
+                        .withValues(alpha: 0.7),
                   ),
                 ),
               ],
@@ -464,14 +535,16 @@ class _HomeContentState extends State<_HomeContent> {
                     fontSize: 11,
                     fontWeight: FontWeight.w400,
                     letterSpacing: 1.0,
-                    color: AppColors.softWhite.withValues(alpha: 0.7),
+                    color: AppColors.softWhite
+                        .withValues(alpha: 0.7),
                   ),
                 ),
                 const SizedBox(width: 6),
                 Icon(
                   Icons.arrow_forward,
                   size: 13,
-                  color: AppColors.softWhite.withValues(alpha: 0.7),
+                  color: AppColors.softWhite
+                      .withValues(alpha: 0.7),
                 ),
               ],
             ),
@@ -481,65 +554,26 @@ class _HomeContentState extends State<_HomeContent> {
     );
   }
 
-  // ─── Section 2: Category Pills ───
+  // ─── Section 3: Product horizontal list ───
 
-  Widget _buildCategoryPills() {
-    return SizedBox(
-      height: 36,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 24),
-        itemCount: _categories.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 10),
-        itemBuilder: (context, index) {
-          final isActive = index == _activeCategory;
-          return GestureDetector(
-            onTap: () => setState(() => _activeCategory = index),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 250),
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-              decoration: BoxDecoration(
-                color: isActive ? AppColors.matteBlack : AppColors.softWhite,
-                borderRadius: BorderRadius.circular(4),
-                border: isActive
-                    ? null
-                    : Border.all(color: AppColors.divider, width: 0.8),
-              ),
-              child: Center(
-                child: Text(
-                  _categories[index].toUpperCase(),
-                  style: GoogleFonts.manrope(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w500,
-                    letterSpacing: 1.8,
-                    color: isActive ? AppColors.softWhite : AppColors.charcoal,
-                  ),
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  // ─── Section 3: New Arrivals ───
-
-  Widget _buildNewArrivals() {
+  Widget _buildProductSection(
+      String title, List<ProductModel> products) {
     return Column(
       children: [
-        _sectionHeader('New Arrivals', 'View All'),
+        _sectionHeader(title, 'View All'),
         const SizedBox(height: 18),
         SizedBox(
           height: 280,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            itemCount: _newArrivals.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 16),
+            padding:
+                const EdgeInsets.symmetric(horizontal: 24),
+            itemCount: products.length,
+            separatorBuilder: (_, __) =>
+                const SizedBox(width: 16),
             itemBuilder: (context, index) {
               return _ProductCard(
-                product: _newArrivals[index],
+                product: products[index],
                 width: 170,
                 imageHeight: 220,
               );
@@ -550,78 +584,16 @@ class _HomeContentState extends State<_HomeContent> {
     );
   }
 
-  // ─── Section 4: Featured Editorial Banner ───
+  // ─── Section 4: Trending Now (masonry grid) ───
 
-  Widget _buildEditorialBanner(BuildContext context) {
-    final height = MediaQuery.of(context).size.height * 0.35;
-
-    return SizedBox(
-      height: height,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Container(color: const Color(0xFF2E2820)),
-
-          // Centered text
-          Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'EXCLUSIVE DROP',
-                  style: AppTypography.label.copyWith(
-                    fontSize: 9,
-                    letterSpacing: 3.5,
-                    color: AppColors.mutedNeutral,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  'Minimal. Refined. Yours.',
-                  style: AppTypography.display.copyWith(
-                    fontSize: 30,
-                    color: AppColors.softWhite,
-                    height: 1.2,
-                  ),
-                ),
-                const SizedBox(height: 24),
-                // Shop Now button
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 32, vertical: 14),
-                  decoration: BoxDecoration(
-                    border: Border.all(
-                      color: AppColors.softWhite.withValues(alpha: 0.6),
-                      width: 0.8,
-                    ),
-                  ),
-                  child: Text(
-                    'SHOP NOW',
-                    style: GoogleFonts.manrope(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w500,
-                      letterSpacing: 3.0,
-                      color: AppColors.softWhite,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ─── Section 5: Trending Now ───
-
-  Widget _buildTrendingNow() {
+  Widget _buildTrendingGrid(List<ProductModel> trending) {
     return Column(
       children: [
         _sectionHeader('Trending Now', 'View All'),
         const SizedBox(height: 18),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
+          padding:
+              const EdgeInsets.symmetric(horizontal: 24),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -629,20 +601,23 @@ class _HomeContentState extends State<_HomeContent> {
               Expanded(
                 child: Column(
                   children: List.generate(
-                    (_trending.length / 2).ceil(),
+                    (trending.length / 2).ceil(),
                     (index) {
                       final i = index * 2;
-                      if (i >= _trending.length) {
+                      if (i >= trending.length) {
                         return const SizedBox.shrink();
                       }
                       return Padding(
                         padding: EdgeInsets.only(
-                          bottom: i + 2 < _trending.length ? 16.0 : 0,
+                          bottom: i + 2 < trending.length
+                              ? 16.0
+                              : 0,
                         ),
                         child: _ProductCard(
-                          product: _trending[i],
+                          product: trending[i],
                           width: double.infinity,
-                          imageHeight: index.isEven ? 240 : 200,
+                          imageHeight:
+                              index.isEven ? 240 : 200,
                         ),
                       );
                     },
@@ -656,20 +631,23 @@ class _HomeContentState extends State<_HomeContent> {
                   children: [
                     const SizedBox(height: 32),
                     ...List.generate(
-                      (_trending.length / 2).floor(),
+                      (trending.length / 2).floor(),
                       (index) {
                         final i = index * 2 + 1;
-                        if (i >= _trending.length) {
+                        if (i >= trending.length) {
                           return const SizedBox.shrink();
                         }
                         return Padding(
                           padding: EdgeInsets.only(
-                            bottom: i + 2 < _trending.length ? 16.0 : 0,
+                            bottom: i + 2 < trending.length
+                                ? 16.0
+                                : 0,
                           ),
                           child: _ProductCard(
-                            product: _trending[i],
+                            product: trending[i],
                             width: double.infinity,
-                            imageHeight: index.isEven ? 200 : 240,
+                            imageHeight:
+                                index.isEven ? 200 : 240,
                           ),
                         );
                       },
@@ -684,9 +662,10 @@ class _HomeContentState extends State<_HomeContent> {
     );
   }
 
-  // ─── Section 6: Collections ───
+  // ─── Section 5: Collections ───
 
-  Widget _buildCollections() {
+  Widget _buildCollections(
+      List<CollectionModel> collections) {
     return Column(
       children: [
         _sectionHeader('Collections', null),
@@ -695,44 +674,13 @@ class _HomeContentState extends State<_HomeContent> {
           height: 200,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            itemCount: _collections.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 16),
+            padding:
+                const EdgeInsets.symmetric(horizontal: 24),
+            itemCount: collections.length,
+            separatorBuilder: (_, __) =>
+                const SizedBox(width: 16),
             itemBuilder: (context, index) {
-              final collection = _collections[index];
-              final cardWidth = MediaQuery.of(context).size.width * 0.75;
-              return SizedBox(
-                width: cardWidth,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Container(color: collection.placeholderColor),
-                    Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            collection.season,
-                            style: AppTypography.label.copyWith(
-                              fontSize: 8,
-                              letterSpacing: 3.0,
-                              color: AppColors.mutedNeutral,
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            collection.name,
-                            style: AppTypography.heading.copyWith(
-                              fontSize: 22,
-                              color: AppColors.softWhite,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              );
+              return EditorialCollectionBanner(collection: collections[index]);
             },
           ),
         ),
@@ -744,7 +692,8 @@ class _HomeContentState extends State<_HomeContent> {
 
   Widget _sectionHeader(String title, String? action) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
+      padding:
+          const EdgeInsets.symmetric(horizontal: 24),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -774,11 +723,11 @@ class _HomeContentState extends State<_HomeContent> {
 }
 
 // ═══════════════════════════════════════════════════════
-//  PRODUCT CARD
+//  PRODUCT CARD (data-driven)
 // ═══════════════════════════════════════════════════════
 
 class _ProductCard extends StatelessWidget {
-  final _Product product;
+  final ProductModel product;
   final double width;
   final double imageHeight;
 
@@ -788,54 +737,35 @@ class _ProductCard extends StatelessWidget {
     required this.imageHeight,
   });
 
-  String get _wishlistId => product.name.hashCode.toString();
-
   void _openProduct(BuildContext context) {
-    final model = ProductModel(
-      id: product.name.hashCode.toString(),
-      name: product.name,
-      price: product.price,
-      category: product.category,
-      imageColors: [
-        product.placeholderColor,
-        const Color(0xFF3A3530),
-        const Color(0xFFD4C9B8),
-      ],
-    );
+    context.read<ProductProvider>().trackViewProduct(product.id);
     Navigator.of(context).push(
       PageRouteBuilder(
-        pageBuilder: (context, animation, secondaryAnimation) =>
-            ProductScreen(product: model),
-        transitionsBuilder: (context, animation, secondaryAnimation, child) {
-          return FadeTransition(opacity: animation, child: child);
+        pageBuilder:
+            (context, animation, secondaryAnimation) =>
+                ProductScreen(product: product),
+        transitionsBuilder:
+            (context, animation, secondaryAnimation, child) {
+          return FadeTransition(
+              opacity: animation, child: child);
         },
-        transitionDuration: const Duration(milliseconds: 350),
+        transitionDuration:
+            const Duration(milliseconds: 350),
       ),
     );
   }
 
   void _toggleWishlist(BuildContext context) {
-    final priceStr = product.price
-        .replaceAll('₹', '')
-        .replaceAll(',', '')
-        .trim();
-    final priceValue = double.tryParse(priceStr) ?? 0;
-
     final wishlist = context.read<WishlistProvider>();
-    wishlist.toggleItem(WishlistItem(
-      id: _wishlistId,
-      name: product.name,
-      category: product.category,
-      price: priceValue,
-      imageColor: product.placeholderColor,
-    ));
+    wishlist.toggleItem(product.id);
   }
 
   @override
   Widget build(BuildContext context) {
     return Consumer<WishlistProvider>(
       builder: (context, wishlist, _) {
-        final isWishlisted = wishlist.isWishlisted(_wishlistId);
+        final isWishlisted =
+            wishlist.isWishlisted(product.id);
 
         return GestureDetector(
           onTap: () => _openProduct(context),
@@ -845,26 +775,38 @@ class _ProductCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Image placeholder
+                // Image
                 Stack(
                   children: [
-                    Container(
-                      width: width,
-                      height: imageHeight,
-                      color: product.placeholderColor,
-                    ),
+                    if (product.primaryImage != null)
+                      ProgressiveImage(
+                        imageUrl: product.primaryImage!,
+                        width: width,
+                        height: imageHeight,
+                        fit: BoxFit.cover,
+                      )
+                    else
+                      Container(
+                        width: width,
+                        height: imageHeight,
+                        color: product.placeholderColor,
+                      ),
                     // Wishlist heart
                     Positioned(
                       top: 10,
                       right: 10,
                       child: GestureDetector(
-                        onTap: () => _toggleWishlist(context),
+                        onTap: () =>
+                            _toggleWishlist(context),
                         child: Icon(
-                          isWishlisted ? Icons.favorite : Icons.favorite_border,
+                          isWishlisted
+                              ? Icons.favorite
+                              : Icons.favorite_border,
                           size: 18,
                           color: isWishlisted
                               ? AppColors.matteBlack
-                              : AppColors.charcoal.withValues(alpha: 0.5),
+                              : AppColors.charcoal
+                                  .withValues(alpha: 0.5),
                         ),
                       ),
                     ),
@@ -885,7 +827,7 @@ class _ProductCard extends StatelessWidget {
                 const SizedBox(height: 4),
                 // Price
                 Text(
-                  product.price,
+                  product.formattedPrice,
                   style: GoogleFonts.manrope(
                     fontSize: 11,
                     fontWeight: FontWeight.w400,

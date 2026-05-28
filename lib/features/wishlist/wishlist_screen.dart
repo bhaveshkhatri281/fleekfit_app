@@ -3,10 +3,11 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
-import '../cart/cart_model.dart';
+import '../../core/widgets/progressive_image.dart';
 import '../cart/cart_provider.dart';
 import '../home/home_screen.dart';
 import 'wishlist_provider.dart';
+import 'models/wishlist_item_model.dart';
 
 class WishlistScreen extends StatefulWidget {
   const WishlistScreen({super.key});
@@ -18,56 +19,90 @@ class WishlistScreen extends StatefulWidget {
 class _WishlistScreenState extends State<WishlistScreen> {
   bool _isGridView = true;
 
-  void _addToBag(WishlistItem item) {
-    final cart = context.read<CartProvider>();
-    cart.addItem(CartItem(
-      id: '${item.id}_M',
-      name: item.name,
-      category: item.category,
-      size: 'M',
-      price: item.price,
-      quantity: 1,
-      imageColor: item.imageColor,
-    ));
+  void _moveToBag(WishlistItemModel item) async {
+    final prod = item.product;
+    if (prod == null) return;
 
-    ScaffoldMessenger.of(context).clearSnackBars();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Added to bag',
-          style: GoogleFonts.manrope(
-            fontSize: 13,
-            fontWeight: FontWeight.w400,
-            color: AppColors.softWhite,
-          ),
-        ),
-        backgroundColor: AppColors.matteBlack,
-        behavior: SnackBarBehavior.floating,
-        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-        margin: const EdgeInsets.only(left: 24, right: 24, bottom: 80),
-        duration: const Duration(seconds: 2),
-      ),
-    );
+    final cart = context.read<CartProvider>();
+    final wishlist = context.read<WishlistProvider>();
+
+    // Add to cart with default size
+    final size = prod.sizes.isNotEmpty ? prod.sizes.first : 'M';
+    await cart.addItem(prod.id, size, 1);
+    
+    // Optionally remove from wishlist automatically to feel like "moving"
+    await wishlist.removeItem(prod.id);
+
+    if (mounted) {
+      _showMovedToBagBottomSheet(prod.name, size);
+    }
   }
 
-  void _showShareSnackbar() {
-    ScaffoldMessenger.of(context).clearSnackBars();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Sharing coming soon',
-          style: GoogleFonts.manrope(
-            fontSize: 13,
-            fontWeight: FontWeight.w400,
-            color: AppColors.softWhite,
+  void _showMovedToBagBottomSheet(String name, String size) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppColors.softWhite,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+      barrierColor: Colors.black.withValues(alpha: 0.15),
+      builder: (context) {
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'MOVED TO BAG',
+                style: AppTypography.label.copyWith(
+                  fontSize: 10,
+                  letterSpacing: 3.0,
+                  color: AppColors.mutedNeutral,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                name,
+                style: AppTypography.heading.copyWith(
+                  fontSize: 18,
+                  color: AppColors.matteBlack,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Size $size',
+                style: GoogleFonts.manrope(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w400,
+                  color: AppColors.charcoal,
+                ),
+              ),
+              const SizedBox(height: 32),
+              GestureDetector(
+                onTap: () => Navigator.of(context).pop(),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  decoration: BoxDecoration(
+                    color: AppColors.matteBlack,
+                    border: Border.all(color: AppColors.matteBlack, width: 0.8),
+                  ),
+                  child: Center(
+                    child: Text(
+                      'CONTINUE',
+                      style: GoogleFonts.manrope(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 3.0,
+                        color: AppColors.softWhite,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
-        ),
-        backgroundColor: AppColors.matteBlack,
-        behavior: SnackBarBehavior.floating,
-        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-        margin: const EdgeInsets.only(left: 24, right: 24, bottom: 80),
-        duration: const Duration(seconds: 2),
-      ),
+        );
+      },
     );
   }
 
@@ -87,7 +122,6 @@ class _WishlistScreenState extends State<WishlistScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Handle bar
                   Center(
                     child: Container(
                       width: 32,
@@ -99,7 +133,6 @@ class _WishlistScreenState extends State<WishlistScreen> {
                     ),
                   ),
                   const SizedBox(height: 20),
-
                   Text(
                     'SORT BY',
                     style: GoogleFonts.manrope(
@@ -110,27 +143,11 @@ class _WishlistScreenState extends State<WishlistScreen> {
                     ),
                   ),
                   const SizedBox(height: 18),
-
-                  _sortOption(
-                    'Recently Added',
-                    WishlistSort.recentlyAdded,
-                    wishlist,
-                    setSheetState,
-                  ),
+                  _sortOption('Recently Added', WishlistSort.recentlyAdded, wishlist, setSheetState),
                   const SizedBox(height: 14),
-                  _sortOption(
-                    'Price: Low to High',
-                    WishlistSort.priceLowToHigh,
-                    wishlist,
-                    setSheetState,
-                  ),
+                  _sortOption('Price: Low to High', WishlistSort.priceLowToHigh, wishlist, setSheetState),
                   const SizedBox(height: 14),
-                  _sortOption(
-                    'Price: High to Low',
-                    WishlistSort.priceHighToLow,
-                    wishlist,
-                    setSheetState,
-                  ),
+                  _sortOption('Price: High to Low', WishlistSort.priceHighToLow, wishlist, setSheetState),
                   const SizedBox(height: 10),
                 ],
               ),
@@ -141,14 +158,8 @@ class _WishlistScreenState extends State<WishlistScreen> {
     );
   }
 
-  Widget _sortOption(
-    String label,
-    WishlistSort sort,
-    WishlistProvider wishlist,
-    StateSetter setSheetState,
-  ) {
+  Widget _sortOption(String label, WishlistSort sort, WishlistProvider wishlist, StateSetter setSheetState) {
     final isSelected = wishlist.currentSort == sort;
-
     return GestureDetector(
       onTap: () {
         wishlist.setSort(sort);
@@ -199,72 +210,72 @@ class _WishlistScreenState extends State<WishlistScreen> {
   Widget build(BuildContext context) {
     return Consumer<WishlistProvider>(
       builder: (context, wishlist, _) {
-        return Column(
-          children: [
-            _buildTopBar(),
-            if (!wishlist.isEmpty) _buildSubBar(wishlist),
-            Expanded(
-              child: wishlist.isEmpty
-                  ? _buildEmptyState()
-                  : _isGridView
-                      ? _buildGridView(wishlist)
-                      : _buildListView(wishlist),
+        if (wishlist.isLoading && wishlist.isEmpty) {
+          return const Scaffold(
+            backgroundColor: AppColors.softWhite,
+            body: Center(
+              child: CircularProgressIndicator(
+                valueColor: AlwaysStoppedAnimation<Color>(AppColors.matteBlack),
+                strokeWidth: 2,
+              ),
             ),
-          ],
+          );
+        }
+
+        return Scaffold(
+          backgroundColor: AppColors.softWhite,
+          body: Column(
+            children: [
+              _buildTopBar(),
+              if (!wishlist.isEmpty) _buildSubBar(wishlist),
+              Expanded(
+                child: wishlist.isEmpty
+                    ? _buildEmptyState()
+                    : _isGridView
+                        ? _buildGridView(wishlist)
+                        : _buildListView(wishlist),
+              ),
+            ],
+          ),
         );
       },
     );
   }
 
-  // ─── Top Bar ───
-
   Widget _buildTopBar() {
     final topPadding = MediaQuery.of(context).padding.top;
-
     return Container(
       padding: EdgeInsets.only(top: topPadding, left: 16, right: 16),
       decoration: const BoxDecoration(
         color: AppColors.softWhite,
-        border: Border(
-          bottom: BorderSide(color: AppColors.divider, width: 0.5),
-        ),
+        border: Border(bottom: BorderSide(color: AppColors.divider, width: 0.5)),
       ),
       child: SizedBox(
         height: 56,
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            // Share
-            GestureDetector(
-              onTap: _showShareSnackbar,
-              child: Text(
-                'SHARE',
-                style: GoogleFonts.manrope(
-                  fontSize: 9,
-                  fontWeight: FontWeight.w500,
-                  letterSpacing: 2.0,
-                  color: AppColors.mutedNeutral,
-                ),
-              ),
-            ),
-
-            // Title
+            const SizedBox(width: 40),
             Text(
               'SAVED PIECES',
               style: AppTypography.heading.copyWith(
-                fontSize: 18,
-                letterSpacing: 3.0,
+                fontSize: 14,
+                letterSpacing: 4.0,
                 color: AppColors.matteBlack,
               ),
             ),
-
-            // Grid toggle
             GestureDetector(
               onTap: () => setState(() => _isGridView = !_isGridView),
-              child: Icon(
-                _isGridView ? Icons.view_list_outlined : Icons.grid_view_outlined,
-                size: 20,
-                color: AppColors.matteBlack,
+              child: SizedBox(
+                width: 40,
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: Icon(
+                    _isGridView ? Icons.view_list_outlined : Icons.grid_view_outlined,
+                    size: 20,
+                    color: AppColors.matteBlack,
+                  ),
+                ),
               ),
             ),
           ],
@@ -272,8 +283,6 @@ class _WishlistScreenState extends State<WishlistScreen> {
       ),
     );
   }
-
-  // ─── Sub Bar (Count + Sort) ───
 
   Widget _buildSubBar(WishlistProvider wishlist) {
     return Padding(
@@ -317,8 +326,6 @@ class _WishlistScreenState extends State<WishlistScreen> {
     );
   }
 
-  // ─── Empty State ───
-
   Widget _buildEmptyState() {
     return Center(
       child: Padding(
@@ -341,7 +348,7 @@ class _WishlistScreenState extends State<WishlistScreen> {
             ),
             const SizedBox(height: 10),
             Text(
-              'Save pieces you love and find them here.',
+              'Save timeless pieces and curate your personal collection.',
               style: GoogleFonts.manrope(
                 fontSize: 13,
                 fontWeight: FontWeight.w400,
@@ -363,7 +370,7 @@ class _WishlistScreenState extends State<WishlistScreen> {
                   splashFactory: NoSplash.splashFactory,
                 ),
                 child: Text(
-                  'EXPLORE NEW ARRIVALS',
+                  'DISCOVER COLLECTIONS',
                   style: GoogleFonts.manrope(
                     fontSize: 12,
                     fontWeight: FontWeight.w500,
@@ -379,11 +386,8 @@ class _WishlistScreenState extends State<WishlistScreen> {
     );
   }
 
-  // ─── Grid View ───
-
   Widget _buildGridView(WishlistProvider wishlist) {
     final items = wishlist.items;
-
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 300),
       child: GridView.builder(
@@ -392,7 +396,7 @@ class _WishlistScreenState extends State<WishlistScreen> {
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: 2,
           crossAxisSpacing: 16,
-          mainAxisSpacing: 20,
+          mainAxisSpacing: 24,
           childAspectRatio: 0.52,
         ),
         itemCount: items.length,
@@ -400,23 +404,19 @@ class _WishlistScreenState extends State<WishlistScreen> {
           final item = items[index];
           final isLeftColumn = index % 2 == 0;
           final imageHeight = isLeftColumn ? 210.0 : 190.0;
-
           return _GridCard(
             item: item,
             imageHeight: imageHeight,
-            onRemove: () => wishlist.removeItem(item.id),
-            onAddToBag: () => _addToBag(item),
+            onRemove: () => wishlist.removeItem(item.productId),
+            onMoveToBag: () => _moveToBag(item),
           );
         },
       ),
     );
   }
 
-  // ─── List View ───
-
   Widget _buildListView(WishlistProvider wishlist) {
     final items = wishlist.items;
-
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 300),
       child: ListView.builder(
@@ -427,8 +427,8 @@ class _WishlistScreenState extends State<WishlistScreen> {
           final item = items[index];
           return _ListCard(
             item: item,
-            onRemove: () => wishlist.removeItem(item.id),
-            onAddToBag: () => _addToBag(item),
+            onRemove: () => wishlist.removeItem(item.productId),
+            onMoveToBag: () => _moveToBag(item),
           );
         },
       ),
@@ -436,35 +436,39 @@ class _WishlistScreenState extends State<WishlistScreen> {
   }
 }
 
-// ═══════════════════════════════════════════════════════
-//  GRID CARD
-// ═══════════════════════════════════════════════════════
-
 class _GridCard extends StatelessWidget {
-  final WishlistItem item;
+  final WishlistItemModel item;
   final double imageHeight;
   final VoidCallback onRemove;
-  final VoidCallback onAddToBag;
+  final VoidCallback onMoveToBag;
 
   const _GridCard({
     required this.item,
     required this.imageHeight,
     required this.onRemove,
-    required this.onAddToBag,
+    required this.onMoveToBag,
   });
 
   @override
   Widget build(BuildContext context) {
+    final prod = item.product;
+    if (prod == null) return const SizedBox();
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Image placeholder + heart
         Stack(
           children: [
             Container(
               width: double.infinity,
               height: imageHeight,
-              color: item.imageColor,
+              color: prod.placeholderColor,
+              child: item.product?.primaryImage != null
+                  ? ProgressiveImage(
+                      imageUrl: item.product!.primaryImage!,
+                      fit: BoxFit.cover,
+                    )
+                  : const SizedBox(),
             ),
             Positioned(
               top: 10,
@@ -481,16 +485,13 @@ class _GridCard extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 8),
-
-        // Text content — Expanded to fill remaining space without overflow
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              // Category
               Text(
-                item.category.toUpperCase(),
+                prod.categoryLabel.toUpperCase(),
                 style: GoogleFonts.manrope(
                   fontSize: 8,
                   fontWeight: FontWeight.w500,
@@ -498,10 +499,8 @@ class _GridCard extends StatelessWidget {
                   color: AppColors.mutedNeutral,
                 ),
               ),
-
-              // Name
               Text(
-                item.name,
+                prod.name,
                 style: AppTypography.heading.copyWith(
                   fontSize: 14,
                   color: AppColors.matteBlack,
@@ -509,25 +508,21 @@ class _GridCard extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
-
-              // Price
               Text(
-                '₹${item.price.toStringAsFixed(0)}',
+                prod.formattedPrice,
                 style: GoogleFonts.manrope(
                   fontSize: 11,
                   fontWeight: FontWeight.w400,
                   color: AppColors.mutedNeutral,
                 ),
               ),
-
-              // ADD TO BAG link
               GestureDetector(
-                onTap: onAddToBag,
+                onTap: onMoveToBag,
                 child: Text(
-                  'ADD TO BAG',
+                  'MOVE TO BAG',
                   style: GoogleFonts.manrope(
                     fontSize: 9,
-                    fontWeight: FontWeight.w500,
+                    fontWeight: FontWeight.w600,
                     letterSpacing: 2.0,
                     color: AppColors.matteBlack,
                   ),
@@ -541,23 +536,22 @@ class _GridCard extends StatelessWidget {
   }
 }
 
-// ═══════════════════════════════════════════════════════
-//  LIST CARD
-// ═══════════════════════════════════════════════════════
-
 class _ListCard extends StatelessWidget {
-  final WishlistItem item;
+  final WishlistItemModel item;
   final VoidCallback onRemove;
-  final VoidCallback onAddToBag;
+  final VoidCallback onMoveToBag;
 
   const _ListCard({
     required this.item,
     required this.onRemove,
-    required this.onAddToBag,
+    required this.onMoveToBag,
   });
 
   @override
   Widget build(BuildContext context) {
+    final prod = item.product;
+    if (prod == null) return const SizedBox();
+
     return Column(
       children: [
         Padding(
@@ -565,22 +559,24 @@ class _ListCard extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Image placeholder
               Container(
                 width: 100,
-                height: 120,
-                color: item.imageColor,
+                height: 130,
+                color: prod.placeholderColor,
+                child: prod.primaryImage != null
+                    ? ProgressiveImage(
+                        imageUrl: prod.primaryImage!,
+                        fit: BoxFit.cover,
+                      )
+                    : const SizedBox(),
               ),
               const SizedBox(width: 18),
-
-              // Details
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Category
                     Text(
-                      item.category.toUpperCase(),
+                      prod.categoryLabel.toUpperCase(),
                       style: GoogleFonts.manrope(
                         fontSize: 8,
                         fontWeight: FontWeight.w500,
@@ -589,82 +585,39 @@ class _ListCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 4),
-
-                    // Name
                     Text(
-                      item.name,
+                      prod.name,
                       style: AppTypography.heading.copyWith(
                         fontSize: 16,
                         color: AppColors.matteBlack,
                       ),
                     ),
                     const SizedBox(height: 4),
-
-                    // Price
                     Text(
-                      '₹${item.price.toStringAsFixed(0)}',
+                      prod.formattedPrice,
                       style: GoogleFonts.manrope(
                         fontSize: 13,
                         fontWeight: FontWeight.w400,
                         color: AppColors.mutedNeutral,
                       ),
                     ),
-                    const SizedBox(height: 10),
-
-                    // Size pills
-                    Row(
-                      children: ['XS', 'S', 'M', 'L', 'XL']
-                          .map((s) => Padding(
-                                padding: const EdgeInsets.only(right: 6),
-                                child: Container(
-                                  width: 30,
-                                  height: 26,
-                                  decoration: BoxDecoration(
-                                    border: Border.all(
-                                      color: s == 'M'
-                                          ? AppColors.matteBlack
-                                          : AppColors.divider,
-                                      width: s == 'M' ? 1.0 : 0.8,
-                                    ),
-                                    color: s == 'M'
-                                        ? AppColors.matteBlack
-                                        : AppColors.softWhite,
-                                  ),
-                                  child: Center(
-                                    child: Text(
-                                      s,
-                                      style: GoogleFonts.manrope(
-                                        fontSize: 9,
-                                        fontWeight: FontWeight.w400,
-                                        color: s == 'M'
-                                            ? AppColors.softWhite
-                                            : AppColors.charcoal,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ))
-                          .toList(),
-                    ),
-                    const SizedBox(height: 12),
-
-                    // ADD TO BAG + REMOVE
+                    const SizedBox(height: 16),
                     Row(
                       children: [
                         GestureDetector(
-                          onTap: onAddToBag,
+                          onTap: onMoveToBag,
                           child: Text(
-                            'ADD TO BAG',
+                            'MOVE TO BAG',
                             style: GoogleFonts.manrope(
                               fontSize: 9,
-                              fontWeight: FontWeight.w500,
+                              fontWeight: FontWeight.w600,
                               letterSpacing: 2.0,
                               color: AppColors.matteBlack,
                             ),
                           ),
                         ),
                         Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
                           child: Container(
                             width: 0.5,
                             height: 10,
@@ -691,7 +644,6 @@ class _ListCard extends StatelessWidget {
             ],
           ),
         ),
-        // Divider
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24),
           child: Container(height: 0.5, color: AppColors.divider),

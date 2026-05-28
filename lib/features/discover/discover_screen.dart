@@ -3,7 +3,6 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
-import '../cart/cart_model.dart';
 import '../cart/cart_provider.dart';
 
 // ═══════════════════════════════════════════════════════
@@ -112,15 +111,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   }
 
   void _addToBag(String name, double price, Color color) {
-    context.read<CartProvider>().addItem(CartItem(
-      id: '${name.hashCode}_M',
-      name: name,
-      category: 'Apparel',
-      size: 'M',
-      price: price,
-      quantity: 1,
-      imageColor: color,
-    ));
+    // Note: Since this is discover screen which might not have full product,
+    // we use a mocked ID or product mapping. For this flow, we will pass a generated ID.
+    context.read<CartProvider>().addItem('${name.hashCode}_M', 'M', 1);
     ScaffoldMessenger.of(context).clearSnackBars();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(

@@ -3,141 +3,101 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
-import '../checkout/checkout_screen.dart';
-import 'cart_model.dart';
+import '../../core/widgets/progressive_image.dart';
 import 'cart_provider.dart';
+import 'models/cart_item_model.dart';
 
-class CartScreen extends StatefulWidget {
+class CartScreen extends StatelessWidget {
   const CartScreen({super.key});
 
   @override
-  State<CartScreen> createState() => _CartScreenState();
-}
-
-class _CartScreenState extends State<CartScreen> {
-  final _promoController = TextEditingController();
-
-  @override
-  void dispose() {
-    _promoController.dispose();
-    super.dispose();
-  }
-
-  void _showPromoSnackbar() {
-    ScaffoldMessenger.of(context).clearSnackBars();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Invalid promo code',
-          style: GoogleFonts.manrope(
-            fontSize: 13,
-            fontWeight: FontWeight.w400,
-            color: AppColors.softWhite,
-          ),
-        ),
-        backgroundColor: AppColors.matteBlack,
-        behavior: SnackBarBehavior.floating,
-        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-        margin: const EdgeInsets.only(left: 24, right: 24, bottom: 80),
-        duration: const Duration(seconds: 2),
-      ),
-    );
-  }
-
-  void _navigateToCheckout() {
-    Navigator.of(context).push(
-      PageRouteBuilder(
-        pageBuilder: (context, animation, secondaryAnimation) =>
-            const CheckoutScreen(),
-        transitionsBuilder: (context, animation, secondaryAnimation, child) {
-          return FadeTransition(opacity: animation, child: child);
-        },
-        transitionDuration: const Duration(milliseconds: 350),
-      ),
-    );
-  }
-
-  @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.softWhite,
-      body: Consumer<CartProvider>(
-        builder: (context, cart, _) {
-          return Column(
-            children: [
-              // Top bar
-              _buildTopBar(context, cart),
-
-              // Content
-              Expanded(
-                child: cart.isEmpty
-                    ? _buildEmptyState(context)
-                    : _buildCartContent(cart),
-              ),
-
-              // Bottom action bar (only when cart has items)
-              if (!cart.isEmpty) _buildBottomBar(context),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  // ─── Top Bar ───
-
-  Widget _buildTopBar(BuildContext context, CartProvider cart) {
     final topPadding = MediaQuery.of(context).padding.top;
 
-    return Container(
-      padding: EdgeInsets.only(top: topPadding, left: 16, right: 16),
-      height: topPadding + 56,
-      decoration: const BoxDecoration(
-        color: AppColors.softWhite,
-        border: Border(
-          bottom: BorderSide(color: AppColors.divider, width: 0.5),
-        ),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return Scaffold(
+      backgroundColor: AppColors.softWhite,
+      body: Column(
         children: [
-          // Back arrow
-          GestureDetector(
-            onTap: () => Navigator.of(context).pop(),
-            child: const Icon(
-              Icons.arrow_back,
-              size: 22,
-              color: AppColors.matteBlack,
+          // ─── Top Navigation ───
+          Container(
+            padding: EdgeInsets.only(top: topPadding + 16, bottom: 16),
+            decoration: const BoxDecoration(
+              border: Border(bottom: BorderSide(color: AppColors.divider, width: 0.5)),
+            ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 16),
+                    child: IconButton(
+                      icon: const Icon(Icons.arrow_back, color: AppColors.matteBlack, size: 22),
+                      onPressed: () => Navigator.of(context).pop(),
+                      splashColor: Colors.transparent,
+                      highlightColor: Colors.transparent,
+                    ),
+                  ),
+                ),
+                Text(
+                  'SHOPPING BAG',
+                  style: AppTypography.heading.copyWith(
+                    fontSize: 14,
+                    letterSpacing: 4.0,
+                    color: AppColors.matteBlack,
+                  ),
+                ),
+              ],
             ),
           ),
 
-          // Title
-          Text(
-            'MY BAG',
-            style: AppTypography.heading.copyWith(
-              fontSize: 18,
-              letterSpacing: 3.0,
-              color: AppColors.matteBlack,
-            ),
-          ),
+          // ─── Cart Content ───
+          Expanded(
+            child: Consumer<CartProvider>(
+              builder: (context, provider, _) {
+                if (provider.isLoading) {
+                  return const Center(
+                    child: CircularProgressIndicator(
+                      valueColor: AlwaysStoppedAnimation<Color>(AppColors.matteBlack),
+                      strokeWidth: 2.0,
+                    ),
+                  );
+                }
 
-          // Clear cart
-          GestureDetector(
-            onTap: cart.isEmpty ? null : () => cart.clearCart(),
-            child: Icon(
-              Icons.delete_outline,
-              size: 22,
-              color: cart.isEmpty
-                  ? AppColors.divider
-                  : AppColors.mutedNeutral,
+                if (provider.items.isEmpty) {
+                  return _buildEmptyState(context);
+                }
+
+                return Column(
+                  children: [
+                    if (provider.errorMessage != null)
+                      _buildErrorBanner(provider.errorMessage!),
+
+                    Expanded(
+                      child: ListView.separated(
+                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+                        itemCount: provider.items.length,
+                        separatorBuilder: (_, __) => const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 24),
+                          child: Divider(color: AppColors.divider, height: 1, thickness: 0.5),
+                        ),
+                        itemBuilder: (context, index) {
+                          return _buildCartItem(context, provider, provider.items[index]);
+                        },
+                      ),
+                    ),
+
+                    // ─── Totals & Checkout ───
+                    _buildCheckoutSection(context, provider),
+                  ],
+                );
+              },
             ),
           ),
         ],
       ),
     );
   }
-
-  // ─── Empty State ───
 
   Widget _buildEmptyState(BuildContext context) {
     return Center(
@@ -146,48 +106,46 @@ class _CartScreenState extends State<CartScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
+            const Icon(
               Icons.shopping_bag_outlined,
-              size: 64,
-              color: AppColors.mutedNeutral.withValues(alpha: 0.5),
+              size: 48,
+              color: AppColors.mutedNeutral,
             ),
             const SizedBox(height: 24),
             Text(
-              'Your bag is empty.',
+              'Your bag is currently empty.',
               style: AppTypography.heading.copyWith(
                 fontSize: 22,
                 color: AppColors.matteBlack,
               ),
+              textAlign: TextAlign.center,
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             Text(
-              'Discover pieces made for you.',
+              'Curate your next look with timeless essentials.',
               style: GoogleFonts.manrope(
                 fontSize: 13,
                 fontWeight: FontWeight.w400,
                 color: AppColors.mutedNeutral,
+                height: 1.6,
               ),
+              textAlign: TextAlign.center,
             ),
-            const SizedBox(height: 32),
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                style: TextButton.styleFrom(
-                  backgroundColor: AppColors.matteBlack,
-                  shape: const RoundedRectangleBorder(
-                    borderRadius: BorderRadius.zero,
-                  ),
-                  splashFactory: NoSplash.splashFactory,
+            const SizedBox(height: 36),
+            GestureDetector(
+              onTap: () => Navigator.of(context).pop(),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 14),
+                decoration: BoxDecoration(
+                  border: Border.all(color: AppColors.matteBlack, width: 0.8),
                 ),
                 child: Text(
-                  'EXPLORE',
+                  'CONTINUE SHOPPING',
                   style: GoogleFonts.manrope(
-                    fontSize: 12,
+                    fontSize: 11,
                     fontWeight: FontWeight.w500,
-                    letterSpacing: 4.0,
-                    color: AppColors.softWhite,
+                    letterSpacing: 3.0,
+                    color: AppColors.matteBlack,
                   ),
                 ),
               ),
@@ -198,182 +156,202 @@ class _CartScreenState extends State<CartScreen> {
     );
   }
 
-  // ─── Cart Content ───
-
-  Widget _buildCartContent(CartProvider cart) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.only(bottom: 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Cart items
-          AnimatedList(
-            key: ValueKey(cart.items.length),
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            initialItemCount: cart.items.length,
-            itemBuilder: (context, index, animation) {
-              if (index >= cart.items.length) return const SizedBox.shrink();
-              return FadeTransition(
-                opacity: animation,
-                child: _CartItemRow(item: cart.items[index]),
-              );
-            },
-          ),
-
-          const SizedBox(height: 8),
-
-          // Promo code
-          _buildPromoCode(),
-
-          const SizedBox(height: 8),
-
-          // Order summary
-          _buildOrderSummary(cart),
-        ],
+  Widget _buildErrorBanner(String msg) {
+    return Container(
+      width: double.infinity,
+      color: const Color(0xFFF9F7F5),
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 24),
+      child: Text(
+        msg,
+        style: GoogleFonts.manrope(
+          fontSize: 12,
+          fontWeight: FontWeight.w400,
+          color: AppColors.charcoal,
+        ),
+        textAlign: TextAlign.center,
       ),
     );
   }
 
-  // ─── Promo Code ───
+  Widget _buildCartItem(BuildContext context, CartProvider provider, CartItemModel item) {
+    final prod = item.product;
+    if (prod == null) return const SizedBox();
 
-  Widget _buildPromoCode() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'PROMO CODE',
-            style: AppTypography.label.copyWith(
-              fontSize: 9,
-              letterSpacing: 2.5,
-              color: AppColors.mutedNeutral,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Row(
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Image
+        Container(
+          width: 100,
+          height: 140,
+          color: prod.placeholderColor,
+          child: item.product?.primaryImage != null
+              ? ProgressiveImage(
+                  imageUrl: item.product!.primaryImage!,
+                  width: 90,
+                  height: 120,
+                  fit: BoxFit.cover,
+                )
+              : const SizedBox(),
+        ),
+        const SizedBox(width: 20),
+        
+        // Details
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: TextField(
-                  controller: _promoController,
-                  style: GoogleFonts.manrope(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w400,
-                    color: AppColors.charcoal,
-                  ),
-                  cursorColor: AppColors.matteBlack,
-                  cursorWidth: 1.0,
-                  decoration: InputDecoration(
-                    isDense: true,
-                    contentPadding: const EdgeInsets.only(bottom: 10),
-                    border: InputBorder.none,
-                    enabledBorder: const UnderlineInputBorder(
-                      borderSide: BorderSide(
-                        color: AppColors.divider,
-                        width: 0.8,
-                      ),
-                    ),
-                    focusedBorder: const UnderlineInputBorder(
-                      borderSide: BorderSide(
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      prod.name,
+                      style: AppTypography.heading.copyWith(
+                        fontSize: 16,
                         color: AppColors.matteBlack,
-                        width: 1.0,
                       ),
                     ),
-                    hintText: 'Enter code',
-                    hintStyle: GoogleFonts.manrope(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w400,
-                      color: AppColors.mutedNeutral.withValues(alpha: 0.5),
-                    ),
                   ),
+                  GestureDetector(
+                    onTap: () => provider.removeItem(item.id),
+                    child: const Icon(Icons.close, size: 18, color: AppColors.mutedNeutral),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Size: ${item.variantId}',
+                style: GoogleFonts.manrope(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w400,
+                  color: AppColors.mutedNeutral,
                 ),
               ),
-              const SizedBox(width: 16),
-              GestureDetector(
-                onTap: _showPromoSnackbar,
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(
-                    'APPLY',
+              const SizedBox(height: 16),
+              Text(
+                prod.formattedPrice,
+                style: GoogleFonts.manrope(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w400,
+                  color: AppColors.charcoal,
+                ),
+              ),
+              const SizedBox(height: 16),
+              
+              // Quantity controls
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  GestureDetector(
+                    onTap: () => provider.updateQuantity(item.id, item.quantity - 1),
+                    child: const Icon(Icons.remove, size: 16, color: AppColors.mutedNeutral),
+                  ),
+                  const SizedBox(width: 16),
+                  Text(
+                    '${item.quantity}',
                     style: GoogleFonts.manrope(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w500,
-                      letterSpacing: 2.0,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w400,
                       color: AppColors.matteBlack,
                     ),
                   ),
-                ),
+                  const SizedBox(width: 16),
+                  GestureDetector(
+                    onTap: () => provider.updateQuantity(item.id, item.quantity + 1),
+                    child: const Icon(Icons.add, size: 16, color: AppColors.mutedNeutral),
+                  ),
+                ],
               ),
             ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
-  // ─── Order Summary ───
+  Widget _buildCheckoutSection(BuildContext context, CartProvider provider) {
+    final paddingBottom = MediaQuery.of(context).padding.bottom;
+    final pricing = provider.pricing;
 
-  Widget _buildOrderSummary(CartProvider cart) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
+    return Container(
+      decoration: const BoxDecoration(
+        color: AppColors.softWhite,
+        border: Border(top: BorderSide(color: AppColors.divider, width: 0.5)),
+      ),
+      padding: EdgeInsets.fromLTRB(24, 24, 24, paddingBottom + 24),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Container(height: 0.5, color: AppColors.divider),
+          _buildTotalRow('Subtotal', pricing.formattedSubtotal),
+          const SizedBox(height: 12),
+          _buildTotalRow('Estimated Delivery', pricing.formattedShipping),
+          const SizedBox(height: 12),
+          _buildTotalRow('Tax', 'Included'),
           const SizedBox(height: 20),
-
-          Text(
-            'ORDER SUMMARY',
-            style: AppTypography.label.copyWith(
-              fontSize: 9,
-              letterSpacing: 3.0,
-              color: AppColors.mutedNeutral,
-            ),
-          ),
-          const SizedBox(height: 18),
-
-          _summaryRow('Subtotal', '₹${cart.subtotal.toStringAsFixed(0)}'),
-          const SizedBox(height: 12),
-          _summaryRow(
-            'Shipping',
-            cart.shipping == 0 ? 'Free' : '₹${cart.shipping.toStringAsFixed(0)}',
-            valueColor: cart.shipping == 0 ? AppColors.mutedNeutral : null,
-          ),
-          const SizedBox(height: 12),
-          _summaryRow('Estimated Tax', '₹${cart.tax.toStringAsFixed(0)}'),
-
-          const SizedBox(height: 16),
-          Container(height: 0.5, color: AppColors.divider),
-          const SizedBox(height: 16),
-
-          // Total
+          const Divider(color: AppColors.divider, height: 1, thickness: 0.5),
+          const SizedBox(height: 20),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
                 'Total',
-                style: GoogleFonts.manrope(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w500,
+                style: AppTypography.heading.copyWith(
+                  fontSize: 16,
                   color: AppColors.matteBlack,
                 ),
               ),
               Text(
-                '₹${cart.total.toStringAsFixed(0)}',
-                style: AppTypography.heading.copyWith(
-                  fontSize: 20,
+                pricing.formattedTotal,
+                style: GoogleFonts.manrope(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
                   color: AppColors.matteBlack,
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 32),
+          
+          // Checkout Button
+          GestureDetector(
+            onTap: provider.isSyncing ? null : () {},
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 18),
+              decoration: BoxDecoration(
+                color: AppColors.matteBlack,
+                border: Border.all(color: AppColors.matteBlack, width: 0.8),
+              ),
+              child: Center(
+                child: provider.isSyncing
+                    ? const SizedBox(
+                        height: 14,
+                        width: 14,
+                        child: CircularProgressIndicator(
+                          valueColor: AlwaysStoppedAnimation<Color>(AppColors.softWhite),
+                          strokeWidth: 2,
+                        ),
+                      )
+                    : Text(
+                        'CHECKOUT',
+                        style: GoogleFonts.manrope(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 3.0,
+                          color: AppColors.softWhite,
+                        ),
+                      ),
+              ),
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _summaryRow(String label, String value, {Color? valueColor}) {
+  Widget _buildTotalRow(String label, String value) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -382,7 +360,7 @@ class _CartScreenState extends State<CartScreen> {
           style: GoogleFonts.manrope(
             fontSize: 13,
             fontWeight: FontWeight.w400,
-            color: AppColors.charcoal,
+            color: AppColors.mutedNeutral,
           ),
         ),
         Text(
@@ -390,233 +368,8 @@ class _CartScreenState extends State<CartScreen> {
           style: GoogleFonts.manrope(
             fontSize: 13,
             fontWeight: FontWeight.w400,
-            color: valueColor ?? AppColors.charcoal,
+            color: AppColors.charcoal,
           ),
-        ),
-      ],
-    );
-  }
-
-  // ─── Bottom Action Bar ───
-
-  Widget _buildBottomBar(BuildContext context) {
-    final bottomPadding = MediaQuery.of(context).padding.bottom;
-
-    return Container(
-      padding: EdgeInsets.only(
-        left: 24,
-        right: 24,
-        top: 14,
-        bottom: bottomPadding + 10,
-      ),
-      decoration: const BoxDecoration(
-        color: AppColors.softWhite,
-        border: Border(
-          top: BorderSide(color: AppColors.divider, width: 0.5),
-        ),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            width: double.infinity,
-            height: 50,
-            child: TextButton(
-              onPressed: _navigateToCheckout,
-              style: TextButton.styleFrom(
-                backgroundColor: AppColors.matteBlack,
-                shape: const RoundedRectangleBorder(
-                  borderRadius: BorderRadius.zero,
-                ),
-                splashFactory: NoSplash.splashFactory,
-              ),
-              child: Text(
-                'PROCEED TO CHECKOUT',
-                style: GoogleFonts.manrope(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  letterSpacing: 3.0,
-                  color: AppColors.softWhite,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            'Free shipping on all orders',
-            style: GoogleFonts.manrope(
-              fontSize: 10,
-              fontWeight: FontWeight.w400,
-              color: AppColors.mutedNeutral,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ═══════════════════════════════════════════════════════
-//  CART ITEM ROW
-// ═══════════════════════════════════════════════════════
-
-class _CartItemRow extends StatelessWidget {
-  final CartItem item;
-
-  const _CartItemRow({required this.item});
-
-  @override
-  Widget build(BuildContext context) {
-    final cart = context.read<CartProvider>();
-
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Image placeholder
-              Container(
-                width: 90,
-                height: 120,
-                color: item.imageColor,
-              ),
-              const SizedBox(width: 18),
-
-              // Product details
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Category
-                    Text(
-                      item.category.toUpperCase(),
-                      style: AppTypography.label.copyWith(
-                        fontSize: 8,
-                        letterSpacing: 2.5,
-                        color: AppColors.mutedNeutral,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-
-                    // Name
-                    Text(
-                      item.name,
-                      style: GoogleFonts.manrope(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.charcoal,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-
-                    // Size
-                    Text(
-                      'Size: ${item.size}',
-                      style: GoogleFonts.manrope(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w400,
-                        color: AppColors.mutedNeutral,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-
-                    // Price
-                    Text(
-                      '₹${item.price.toStringAsFixed(0)}',
-                      style: GoogleFonts.manrope(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.matteBlack,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-
-                    // Quantity controls + Remove
-                    Row(
-                      children: [
-                        // Minus
-                        GestureDetector(
-                          onTap: () => cart.decrementQuantity(item.id),
-                          child: Container(
-                            width: 30,
-                            height: 30,
-                            decoration: BoxDecoration(
-                              border: Border.all(
-                                color: AppColors.divider,
-                                width: 0.8,
-                              ),
-                            ),
-                            child: const Icon(
-                              Icons.remove,
-                              size: 14,
-                              color: AppColors.matteBlack,
-                            ),
-                          ),
-                        ),
-
-                        // Quantity
-                        SizedBox(
-                          width: 40,
-                          child: Center(
-                            child: Text(
-                              '${item.quantity}',
-                              style: GoogleFonts.manrope(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w500,
-                                color: AppColors.matteBlack,
-                              ),
-                            ),
-                          ),
-                        ),
-
-                        // Plus
-                        GestureDetector(
-                          onTap: () => cart.incrementQuantity(item.id),
-                          child: Container(
-                            width: 30,
-                            height: 30,
-                            decoration: BoxDecoration(
-                              border: Border.all(
-                                color: AppColors.divider,
-                                width: 0.8,
-                              ),
-                            ),
-                            child: const Icon(
-                              Icons.add,
-                              size: 14,
-                              color: AppColors.matteBlack,
-                            ),
-                          ),
-                        ),
-
-                        const Spacer(),
-
-                        // Remove
-                        GestureDetector(
-                          onTap: () => cart.removeItem(item.id),
-                          child: Text(
-                            'Remove',
-                            style: GoogleFonts.manrope(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w400,
-                              color: AppColors.mutedNeutral,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        // Divider
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Container(height: 0.5, color: AppColors.divider),
         ),
       ],
     );

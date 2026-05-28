@@ -23,6 +23,9 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+
+        // Supabase OAuth redirect scheme
+        manifestPlaceholders["appAuthRedirectScheme"] = "io.supabase.fleekfit"
     }
 
     buildTypes {

@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
+import '../auth/providers/auth_provider.dart';
+import '../home/home_screen.dart';
 import '../onboarding/onboarding_screen.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -126,22 +129,36 @@ class _SplashScreenState extends State<SplashScreen>
     _fadeOutController.forward();
     await Future.delayed(const Duration(milliseconds: 900));
 
-    // Navigate to onboarding
+    // Navigate based on auth state
     if (mounted) {
-      Navigator.of(context).pushReplacement(
-        PageRouteBuilder(
-          pageBuilder: (context, animation, secondaryAnimation) =>
-              const OnboardingScreen(),
-          transitionsBuilder: (context, animation, secondaryAnimation, child) {
-            return FadeTransition(
-              opacity: animation,
-              child: child,
-            );
-          },
-          transitionDuration: const Duration(milliseconds: 600),
-        ),
-      );
+      _navigateBasedOnAuth();
     }
+  }
+
+  void _navigateBasedOnAuth() {
+    final authProvider = context.read<AuthProvider>();
+
+    Widget destination;
+    if (authProvider.isLoggedIn) {
+      // User has an active session — go directly to Home
+      destination = const HomeScreen();
+    } else {
+      // No session — show onboarding → login flow
+      destination = const OnboardingScreen();
+    }
+
+    Navigator.of(context).pushReplacement(
+      PageRouteBuilder(
+        pageBuilder: (context, animation, secondaryAnimation) => destination,
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          return FadeTransition(
+            opacity: animation,
+            child: child,
+          );
+        },
+        transitionDuration: const Duration(milliseconds: 600),
+      ),
+    );
   }
 
   @override

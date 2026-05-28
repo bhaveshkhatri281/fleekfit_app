@@ -4,7 +4,8 @@ import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
 import '../cart/cart_provider.dart';
-import 'order_confirmation_screen.dart';
+import 'providers/checkout_provider.dart';
+import 'order_success_screen.dart';
 
 // ─── Delivery method data ───
 
@@ -85,18 +86,48 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
-  void _placeOrder() {
-    context.read<CartProvider>().clearCart();
-    Navigator.of(context).pushReplacement(
-      PageRouteBuilder(
-        pageBuilder: (context, animation, secondaryAnimation) =>
-            const OrderConfirmationScreen(),
-        transitionsBuilder: (context, animation, secondaryAnimation, child) {
-          return FadeTransition(opacity: animation, child: child);
-        },
-        transitionDuration: const Duration(milliseconds: 400),
-      ),
+  void _placeOrder() async {
+    final checkout = context.read<CheckoutProvider>();
+    if (checkout.isProcessing) return;
+
+    String paymentString = 'card';
+    if (_selectedPayment == _PaymentMethod.upi) paymentString = 'upi';
+    if (_selectedPayment == _PaymentMethod.netBanking) paymentString = 'net_banking';
+    if (_selectedPayment == _PaymentMethod.cod) paymentString = 'cod';
+
+    final order = await checkout.placeOrder(
+      addressId: 'dummy_address_id', // Replace with selected address ID
+      paymentMethod: paymentString,
     );
+
+    if (order != null) {
+      if (mounted) {
+        Navigator.of(context).pushReplacement(
+          PageRouteBuilder(
+            pageBuilder: (context, animation, secondaryAnimation) =>
+                OrderSuccessScreen(order: order),
+            transitionsBuilder: (context, animation, secondaryAnimation, child) {
+              return FadeTransition(opacity: animation, child: child);
+            },
+            transitionDuration: const Duration(milliseconds: 400),
+          ),
+        );
+      }
+    } else {
+      if (mounted && checkout.errorMessage != null) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(
+            checkout.errorMessage!,
+            style: GoogleFonts.manrope(
+              fontSize: 13,
+              fontWeight: FontWeight.w400,
+              color: AppColors.softWhite,
+            ),
+          ),
+          backgroundColor: AppColors.matteBlack,
+        ));
+      }
+    }
   }
 
   @override
@@ -641,7 +672,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   Widget _buildOrderSummary(CartProvider cart) {
     final shipping = _shippingCost;
-    final subtotal = cart.subtotal;
+    final subtotal = cart.pricing.subtotal;
     final tax = subtotal * 0.05;
     final total = subtotal + shipping + tax;
 
@@ -671,7 +702,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                             child: Container(
                               width: 36,
                               height: 44,
-                              color: item.imageColor,
+                              color: item.product?.placeholderColor ?? AppColors.divider,
                             ),
                           )),
                       const SizedBox(width: 8),
@@ -768,14 +799,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               padding: const EdgeInsets.only(top: 12),
               child: Row(
                 children: [
-                  Container(width: 36, height: 44, color: item.imageColor),
+                  Container(width: 36, height: 44, color: item.product?.placeholderColor ?? AppColors.divider),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          item.name,
+                          item.product?.name ?? 'Unknown',
                           style: GoogleFonts.manrope(
                             fontSize: 12,
                             fontWeight: FontWeight.w400,
@@ -785,7 +816,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                           overflow: TextOverflow.ellipsis,
                         ),
                         Text(
-                          'Size: ${item.size}  ×${item.quantity}',
+                          'Size: ${item.variantId}  ×${item.quantity}',
                           style: GoogleFonts.manrope(
                             fontSize: 10,
                             fontWeight: FontWeight.w400,
@@ -796,7 +827,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     ),
                   ),
                   Text(
-                    '₹${item.totalPrice.toStringAsFixed(0)}',
+                    '₹${((item.product?.price ?? 0) * item.quantity).toStringAsFixed(0)}',
                     style: GoogleFonts.manrope(
                       fontSize: 12,
                       fontWeight: FontWeight.w400,
@@ -922,24 +953,37 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           SizedBox(
             width: double.infinity,
             height: 50,
-            child: TextButton(
-              onPressed: _placeOrder,
-              style: TextButton.styleFrom(
-                backgroundColor: AppColors.matteBlack,
-                shape: const RoundedRectangleBorder(
-                  borderRadius: BorderRadius.zero,
-                ),
-                splashFactory: NoSplash.splashFactory,
-              ),
-              child: Text(
-                'PLACE ORDER',
-                style: GoogleFonts.manrope(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  letterSpacing: 3.0,
-                  color: AppColors.softWhite,
-                ),
-              ),
+            child: Consumer<CheckoutProvider>(
+              builder: (context, checkout, _) {
+                return TextButton(
+                  onPressed: _placeOrder,
+                  style: TextButton.styleFrom(
+                    backgroundColor: AppColors.matteBlack,
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.zero,
+                    ),
+                    splashFactory: NoSplash.splashFactory,
+                  ),
+                  child: checkout.isProcessing
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            valueColor: AlwaysStoppedAnimation<Color>(AppColors.softWhite),
+                          ),
+                        )
+                      : Text(
+                          'PLACE ORDER',
+                          style: GoogleFonts.manrope(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            letterSpacing: 3.0,
+                            color: AppColors.softWhite,
+                          ),
+                        ),
+                );
+              }
             ),
           ),
           const SizedBox(height: 10),

@@ -3,41 +3,14 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
-import '../cart/cart_model.dart';
+import '../../core/widgets/progressive_image.dart';
+import '../../core/repositories/product_repository.dart';
 import '../cart/cart_provider.dart';
 import '../wishlist/wishlist_provider.dart';
-import 'product_model.dart';
-
-// ─── Companion products for "Complete the Look" ───
-
-const _companionProducts = [
-  ProductModel(
-    id: 'c1',
-    name: 'Merino Turtleneck',
-    price: '₹4,490',
-    category: 'KNITWEAR',
-    imageColors: [Color(0xFFD5CFC5)],
-  ),
-  ProductModel(
-    id: 'c2',
-    name: 'Relaxed Wool Trousers',
-    price: '₹4,990',
-    category: 'BOTTOMS',
-    imageColors: [Color(0xFFE0D8CC)],
-  ),
-  ProductModel(
-    id: 'c3',
-    name: 'Leather Chelsea Boots',
-    price: '₹8,990',
-    category: 'FOOTWEAR',
-    imageColors: [Color(0xFFD8D2C8)],
-  ),
-];
-
-const _sizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
+import '../home/models/product_model.dart';
 
 // ═══════════════════════════════════════════════════════
-//  PRODUCT SCREEN
+//  PRODUCT SCREEN — Data-driven product detail page
 // ═══════════════════════════════════════════════════════
 
 class ProductScreen extends StatefulWidget {
@@ -54,68 +27,121 @@ class _ProductScreenState extends State<ProductScreen> {
   int _currentImage = 0;
   int _selectedSize = -1;
 
+  // Related products (loaded from DB)
+  List<ProductModel> _relatedProducts = [];
+  bool _loadingRelated = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRelatedProducts();
+  }
+
+  Future<void> _loadRelatedProducts() async {
+    final repo = ProductRepository();
+    final related = await repo.getRelatedProducts(
+      widget.product.id,
+      widget.product.categoryId,
+      limit: 4,
+    );
+    if (mounted) {
+      setState(() {
+        _relatedProducts = related;
+        _loadingRelated = false;
+      });
+    }
+  }
+
   @override
   void dispose() {
     _imageController.dispose();
     super.dispose();
   }
 
-  void _toggleWishlist() {
-    final priceStr = widget.product.price
-        .replaceAll('₹', '')
-        .replaceAll(',', '')
-        .trim();
-    final priceValue = double.tryParse(priceStr) ?? 0;
+  List<String> get _sizes => widget.product.sizes.isNotEmpty
+      ? widget.product.sizes
+      : ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
 
-    context.read<WishlistProvider>().toggleItem(WishlistItem(
-      id: widget.product.id,
-      name: widget.product.name,
-      category: widget.product.category,
-      price: priceValue,
-      imageColor: widget.product.imageColors.first,
-    ));
+  void _toggleWishlist() {
+    context.read<WishlistProvider>().toggleItem(widget.product.id);
   }
 
-  void _onAddToCart() {
-    final selectedSizeLabel =
-        _selectedSize >= 0 ? _sizes[_selectedSize] : 'M';
+  void _onAddToCart() async {
+    final selectedSizeLabel = _selectedSize >= 0 ? _sizes[_selectedSize] : _sizes.first;
 
-    // Parse price string to double
-    final priceStr = widget.product.price
-        .replaceAll('₹', '')
-        .replaceAll(',', '')
-        .trim();
-    final priceValue = double.tryParse(priceStr) ?? 0;
+    // Call persistent cart provider
+    await context.read<CartProvider>().addItem(widget.product.id, selectedSizeLabel, 1);
 
-    final cartItem = CartItem(
-      id: '${widget.product.id}_$selectedSizeLabel',
-      name: widget.product.name,
-      category: widget.product.category,
-      size: selectedSizeLabel,
-      price: priceValue,
-      quantity: 1,
-      imageColor: widget.product.imageColors.first,
-    );
+    if (mounted) {
+      _showAddedToCartBottomSheet();
+    }
+  }
 
-    context.read<CartProvider>().addItem(cartItem);
-
-    ScaffoldMessenger.of(context).clearSnackBars();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Added to cart',
-          style: GoogleFonts.manrope(
-            fontSize: 13,
-            fontWeight: FontWeight.w400,
-            color: AppColors.softWhite,
+  void _showAddedToCartBottomSheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppColors.softWhite,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+      barrierColor: Colors.black.withValues(alpha: 0.15),
+      builder: (context) {
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'ADDED TO BAG',
+                style: AppTypography.label.copyWith(
+                  fontSize: 10,
+                  letterSpacing: 3.0,
+                  color: AppColors.mutedNeutral,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                widget.product.name,
+                style: AppTypography.heading.copyWith(
+                  fontSize: 18,
+                  color: AppColors.matteBlack,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Size ${(_selectedSize >= 0 ? _sizes[_selectedSize] : _sizes.first)}',
+                style: GoogleFonts.manrope(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w400,
+                  color: AppColors.charcoal,
+                ),
+              ),
+              const SizedBox(height: 32),
+              GestureDetector(
+                onTap: () => Navigator.of(context).pop(),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  decoration: BoxDecoration(
+                    color: AppColors.matteBlack,
+                    border: Border.all(color: AppColors.matteBlack, width: 0.8),
+                  ),
+                  child: Center(
+                    child: Text(
+                      'CONTINUE',
+                      style: GoogleFonts.manrope(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 3.0,
+                        color: AppColors.softWhite,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
-        ),
-        backgroundColor: AppColors.matteBlack,
-        behavior: SnackBarBehavior.floating,
-        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-        margin: const EdgeInsets.only(left: 24, right: 24, bottom: 80),
-        duration: const Duration(seconds: 2),
-      ),
+        );
+      },
     );
   }
 
@@ -130,22 +156,13 @@ class _ProductScreenState extends State<ProductScreen> {
           // ─── Scrollable content ───
           CustomScrollView(
             slivers: [
-              // Section 1: Image gallery
               SliverToBoxAdapter(child: _buildImageGallery(context)),
-
-              // Section 2: Product details
               SliverToBoxAdapter(child: _buildProductDetails()),
-
-              // Section 3: Size selector
               SliverToBoxAdapter(child: _buildSizeSelector()),
-
-              // Section 4: Description
               SliverToBoxAdapter(child: _buildDescription()),
-
-              // Section 5: Complete the look
+              if (widget.product.material != null)
+                SliverToBoxAdapter(child: _buildMaterialInfo()),
               SliverToBoxAdapter(child: _buildCompleteTheLook()),
-
-              // Bottom padding for action bar
               SliverToBoxAdapter(
                 child: SizedBox(height: 80 + bottomPadding),
               ),
@@ -182,7 +199,6 @@ class _ProductScreenState extends State<ProductScreen> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            // Back arrow
             GestureDetector(
               onTap: () => Navigator.of(context).pop(),
               child: Container(
@@ -199,8 +215,6 @@ class _ProductScreenState extends State<ProductScreen> {
                 ),
               ),
             ),
-
-            // Wishlist heart
             Consumer<WishlistProvider>(
               builder: (context, wishlist, _) {
                 final isWishlisted = wishlist.isWishlisted(widget.product.id);
@@ -232,69 +246,78 @@ class _ProductScreenState extends State<ProductScreen> {
 
   Widget _buildImageGallery(BuildContext context) {
     final height = MediaQuery.of(context).size.height * 0.58;
-    final images = widget.product.imageColors;
+    final images = widget.product.images;
+    final hasImages = images.isNotEmpty;
 
     return SizedBox(
       height: height,
       child: Stack(
         children: [
-          // Swipeable images
           PageView.builder(
             controller: _imageController,
             onPageChanged: (i) => setState(() => _currentImage = i),
-            itemCount: images.length,
+            itemCount: hasImages ? images.length : 1,
             itemBuilder: (context, index) {
-              return Container(color: images[index]);
+              if (!hasImages) {
+                return Container(color: widget.product.placeholderColor);
+              }
+              return ProgressiveImage(
+                imageUrl: images[index],
+                fit: BoxFit.cover,
+              );
             },
           ),
 
-          // Image count label — top right
-          Positioned(
-            top: MediaQuery.of(context).padding.top + 64,
-            right: 20,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: AppColors.matteBlack.withValues(alpha: 0.25),
-                borderRadius: BorderRadius.circular(2),
-              ),
-              child: Text(
-                '${_currentImage + 1} / ${images.length}',
-                style: GoogleFonts.manrope(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w400,
-                  letterSpacing: 1.0,
-                  color: AppColors.softWhite,
+          // Image counter
+          if (hasImages && images.length > 1)
+            Positioned(
+              top: MediaQuery.of(context).padding.top + 64,
+              right: 20,
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.matteBlack.withValues(alpha: 0.25),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+                child: Text(
+                  '${_currentImage + 1} / ${images.length}',
+                  style: GoogleFonts.manrope(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w400,
+                    letterSpacing: 1.0,
+                    color: AppColors.softWhite,
+                  ),
                 ),
               ),
             ),
-          ),
 
-          // Dot indicator — bottom center
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 16,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: List.generate(images.length, (index) {
-                final isActive = index == _currentImage;
-                return AnimatedContainer(
-                  duration: const Duration(milliseconds: 300),
-                  curve: Curves.easeInOut,
-                  margin: const EdgeInsets.symmetric(horizontal: 3),
-                  width: isActive ? 20.0 : 6.0,
-                  height: 6.0,
-                  decoration: BoxDecoration(
-                    color: isActive
-                        ? AppColors.matteBlack
-                        : AppColors.mutedNeutral.withValues(alpha: 0.5),
-                    borderRadius: BorderRadius.circular(3),
-                  ),
-                );
-              }),
+          // Dots
+          if (hasImages && images.length > 1)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 16,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: List.generate(images.length, (index) {
+                  final isActive = index == _currentImage;
+                  return AnimatedContainer(
+                    duration: const Duration(milliseconds: 300),
+                    curve: Curves.easeInOut,
+                    margin: const EdgeInsets.symmetric(horizontal: 3),
+                    width: isActive ? 20.0 : 6.0,
+                    height: 6.0,
+                    decoration: BoxDecoration(
+                      color: isActive
+                          ? AppColors.matteBlack
+                          : AppColors.mutedNeutral.withValues(alpha: 0.5),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  );
+                }),
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -308,9 +331,8 @@ class _ProductScreenState extends State<ProductScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Category
           Text(
-            widget.product.category,
+            widget.product.categoryLabel,
             style: AppTypography.label.copyWith(
               fontSize: 9,
               letterSpacing: 3.0,
@@ -318,8 +340,6 @@ class _ProductScreenState extends State<ProductScreen> {
             ),
           ),
           const SizedBox(height: 8),
-
-          // Product name
           Text(
             widget.product.name,
             style: AppTypography.heading.copyWith(
@@ -329,19 +349,31 @@ class _ProductScreenState extends State<ProductScreen> {
             ),
           ),
           const SizedBox(height: 10),
-
-          // Price
-          Text(
-            widget.product.price,
-            style: GoogleFonts.manrope(
-              fontSize: 16,
-              fontWeight: FontWeight.w400,
-              color: AppColors.charcoal,
-            ),
+          Row(
+            children: [
+              Text(
+                widget.product.formattedPrice,
+                style: GoogleFonts.manrope(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w400,
+                  color: AppColors.charcoal,
+                ),
+              ),
+              if (widget.product.isOnSale) ...[
+                const SizedBox(width: 10),
+                Text(
+                  widget.product.formattedCompareAtPrice!,
+                  style: GoogleFonts.manrope(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w400,
+                    color: AppColors.mutedNeutral,
+                    decoration: TextDecoration.lineThrough,
+                  ),
+                ),
+              ],
+            ],
           ),
           const SizedBox(height: 20),
-
-          // Divider
           Container(height: 0.5, color: AppColors.divider),
         ],
       ),
@@ -356,7 +388,6 @@ class _ProductScreenState extends State<ProductScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Label + Size Guide
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -379,8 +410,6 @@ class _ProductScreenState extends State<ProductScreen> {
             ],
           ),
           const SizedBox(height: 14),
-
-          // Size boxes
           Row(
             children: List.generate(_sizes.length, (index) {
               final isSelected = index == _selectedSize;
@@ -399,10 +428,7 @@ class _ProductScreenState extends State<ProductScreen> {
                           : AppColors.softWhite,
                       border: isSelected
                           ? null
-                          : Border.all(
-                              color: AppColors.divider,
-                              width: 0.8,
-                            ),
+                          : Border.all(color: AppColors.divider, width: 0.8),
                     ),
                     child: Center(
                       child: Text(
@@ -422,7 +448,6 @@ class _ProductScreenState extends State<ProductScreen> {
               );
             }),
           ),
-
           const SizedBox(height: 24),
           Container(height: 0.5, color: AppColors.divider),
         ],
@@ -447,7 +472,6 @@ class _ProductScreenState extends State<ProductScreen> {
             ),
           ),
           const SizedBox(height: 14),
-
           Text(
             widget.product.description,
             style: GoogleFonts.manrope(
@@ -457,17 +481,6 @@ class _ProductScreenState extends State<ProductScreen> {
               height: 1.7,
             ),
           ),
-          const SizedBox(height: 8),
-
-          Text(
-            'Read More',
-            style: GoogleFonts.manrope(
-              fontSize: 11,
-              fontWeight: FontWeight.w400,
-              color: AppColors.mutedNeutral,
-            ),
-          ),
-
           const SizedBox(height: 24),
           Container(height: 0.5, color: AppColors.divider),
         ],
@@ -475,9 +488,118 @@ class _ProductScreenState extends State<ProductScreen> {
     );
   }
 
-  // ─── Section 5: Complete the Look ───
+  // ─── Material Info ───
+
+  Widget _buildMaterialInfo() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'MATERIAL & CARE',
+            style: AppTypography.label.copyWith(
+              fontSize: 9,
+              letterSpacing: 3.0,
+              color: AppColors.mutedNeutral,
+            ),
+          ),
+          const SizedBox(height: 14),
+          if (widget.product.material != null)
+            _materialRow('Material', widget.product.material!),
+          if (widget.product.careInstructions != null)
+            _materialRow('Care', widget.product.careInstructions!),
+          if (widget.product.colors.isNotEmpty)
+            _materialRow('Colors', widget.product.colors.join(', ')),
+          const SizedBox(height: 24),
+          Container(height: 0.5, color: AppColors.divider),
+        ],
+      ),
+    );
+  }
+
+  Widget _materialRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 80,
+            child: Text(
+              label,
+              style: GoogleFonts.manrope(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: AppColors.charcoal,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: GoogleFonts.manrope(
+                fontSize: 12,
+                fontWeight: FontWeight.w400,
+                color: AppColors.mutedNeutral,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ─── Section 5: Complete the Look (from related products) ───
 
   Widget _buildCompleteTheLook() {
+    if (_loadingRelated) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(24, 28, 24, 0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Complete the Look',
+              style: AppTypography.heading.copyWith(
+                fontSize: 22,
+                color: AppColors.matteBlack,
+              ),
+            ),
+            const SizedBox(height: 18),
+            SizedBox(
+              height: 230,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: 3,
+                separatorBuilder: (_, __) => const SizedBox(width: 14),
+                itemBuilder: (_, __) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 150,
+                      height: 180,
+                      color: const Color(0xFFE8E0D0).withValues(alpha: 0.5),
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      width: 100,
+                      height: 12,
+                      color: const Color(0xFFE8E0D0).withValues(alpha: 0.5),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (_relatedProducts.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -493,46 +615,65 @@ class _ProductScreenState extends State<ProductScreen> {
         ),
         const SizedBox(height: 18),
         SizedBox(
-          height: 230,
+          height: 265,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 24),
-            itemCount: _companionProducts.length,
+            itemCount: _relatedProducts.length,
             separatorBuilder: (_, __) => const SizedBox(width: 14),
             itemBuilder: (context, index) {
-              final p = _companionProducts[index];
-              return SizedBox(
-                width: 150,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Image placeholder
-                    Container(
-                      width: 150,
-                      height: 180,
-                      color: p.imageColors.first,
+              final p = _relatedProducts[index];
+              return GestureDetector(
+                onTap: () {
+                  Navigator.of(context).push(
+                    PageRouteBuilder(
+                      pageBuilder: (c, a, s) => ProductScreen(product: p),
+                      transitionsBuilder: (c, a, s, child) =>
+                          FadeTransition(opacity: a, child: child),
+                      transitionDuration: const Duration(milliseconds: 350),
                     ),
-                    const SizedBox(height: 10),
-                    Text(
-                      p.name,
-                      style: GoogleFonts.manrope(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w400,
-                        color: AppColors.charcoal,
+                  );
+                },
+                child: SizedBox(
+                  width: 150,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (p.primaryImage != null)
+                        ProgressiveImage(
+                          imageUrl: p.primaryImage!,
+                          width: 150,
+                          height: 200,
+                          fit: BoxFit.cover,
+                        )
+                      else
+                        Container(
+                          width: 150,
+                          height: 200,
+                          color: p.placeholderColor,
+                        ),
+                      const SizedBox(height: 10),
+                      Text(
+                        p.name,
+                        style: GoogleFonts.manrope(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w400,
+                          color: AppColors.charcoal,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      p.price,
-                      style: GoogleFonts.manrope(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w400,
-                        color: AppColors.mutedNeutral,
+                      const SizedBox(height: 3),
+                      Text(
+                        p.formattedPrice,
+                        style: GoogleFonts.manrope(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w400,
+                          color: AppColors.mutedNeutral,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               );
             },
@@ -560,7 +701,7 @@ class _ProductScreenState extends State<ProductScreen> {
       ),
       child: Row(
         children: [
-          // Wishlist button — 35%
+          // Wishlist button
           Expanded(
             flex: 35,
             child: SizedBox(
@@ -592,7 +733,7 @@ class _ProductScreenState extends State<ProductScreen> {
           ),
           const SizedBox(width: 12),
 
-          // Add to Cart button — 65%
+          // Add to Cart button
           Expanded(
             flex: 65,
             child: SizedBox(

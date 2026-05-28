@@ -1,15 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
+import '../../../admin/admin_route_guard.dart';
 import '../../core/constants/app_typography.dart';
 import '../auth/login_screen.dart';
-import '../home/home_screen.dart';
-import 'profile_placeholder_screen.dart';
-import 'style_preferences_screen.dart';
-
-// ═══════════════════════════════════════════════════════
-//  PROFILE SCREEN
-// ═══════════════════════════════════════════════════════
+import '../auth/providers/auth_provider.dart';
+import 'providers/profile_provider.dart';
+import 'widgets/profile_avatar.dart';
+import 'widgets/style_preference_selector.dart';
+import 'screens/address_management_screen.dart';
+import 'screens/orders_screen.dart';
+import 'screens/personal_information_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -19,384 +21,153 @@ class ProfileScreen extends StatelessWidget {
       PageRouteBuilder(
         pageBuilder: (context, animation, secondaryAnimation) => screen,
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
-          const begin = Offset(1.0, 0.0);
-          const end = Offset.zero;
-          final tween = Tween(begin: begin, end: end)
-              .chain(CurveTween(curve: Curves.easeInOut));
-          return SlideTransition(
-            position: animation.drive(tween),
-            child: child,
-          );
+          return FadeTransition(opacity: animation, child: child);
         },
         transitionDuration: const Duration(milliseconds: 300),
       ),
     );
   }
 
-  void _placeholder(BuildContext context, String title) {
-    _navigate(context, ProfilePlaceholderScreen(title: title));
-  }
-
-  void _showDarkModeSnackbar(BuildContext context) {
-    ScaffoldMessenger.of(context).clearSnackBars();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Dark mode coming soon',
-          style: GoogleFonts.manrope(
-            fontSize: 13,
-            fontWeight: FontWeight.w400,
-            color: AppColors.softWhite,
-          ),
-        ),
-        backgroundColor: AppColors.matteBlack,
-        behavior: SnackBarBehavior.floating,
-        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-        margin: const EdgeInsets.only(left: 24, right: 24, bottom: 80),
-        duration: const Duration(seconds: 2),
-      ),
-    );
-  }
-
-  void _showSignOutSheet(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: AppColors.softWhite,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Are you sure you want\nto sign out?',
-                style: AppTypography.heading.copyWith(
-                  fontSize: 20,
-                  color: AppColors.matteBlack,
-                  height: 1.3,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 28),
-
-              // Sign Out button
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: TextButton(
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    Navigator.of(context).pushAndRemoveUntil(
-                      PageRouteBuilder(
-                        pageBuilder: (c, a, s) => const LoginScreen(),
-                        transitionsBuilder: (c, a, s, child) {
-                          return FadeTransition(opacity: a, child: child);
-                        },
-                        transitionDuration: const Duration(milliseconds: 400),
-                      ),
-                      (route) => false,
-                    );
-                  },
-                  style: TextButton.styleFrom(
-                    backgroundColor: AppColors.matteBlack,
-                    shape: const RoundedRectangleBorder(
-                      borderRadius: BorderRadius.zero,
-                    ),
-                    splashFactory: NoSplash.splashFactory,
-                  ),
-                  child: Text(
-                    'SIGN OUT',
-                    style: GoogleFonts.manrope(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      letterSpacing: 2.5,
-                      color: AppColors.softWhite,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-
-              // Cancel button
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  style: TextButton.styleFrom(
-                    backgroundColor: AppColors.softWhite,
-                    shape: const RoundedRectangleBorder(
-                      borderRadius: BorderRadius.zero,
-                      side: BorderSide(color: AppColors.matteBlack, width: 0.8),
-                    ),
-                    splashFactory: NoSplash.splashFactory,
-                  ),
-                  child: Text(
-                    'CANCEL',
-                    style: GoogleFonts.manrope(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      letterSpacing: 2.5,
-                      color: AppColors.matteBlack,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+  void _handleLogout(BuildContext context) async {
+    await context.read<AuthProvider>().signOut();
+    if (context.mounted) {
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
+        (route) => false,
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        _buildTopBar(context),
-        Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.only(bottom: 40),
-            child: Column(
-              children: [
-                _buildUserHeader(),
-                const SizedBox(height: 28),
-                _buildSection(context, 'MY ACCOUNT', [
-                  _Tile('My Orders', Icons.shopping_bag_outlined,
-                      () => HomeScreen.switchTab(context, 3)),
-                  _Tile('Saved Addresses', Icons.location_on_outlined,
-                      () => _placeholder(context, 'Saved Addresses')),
-                  _Tile('Payment Methods', Icons.credit_card_outlined,
-                      () => _placeholder(context, 'Payment Methods')),
-                  _Tile('My Reviews', Icons.rate_review_outlined,
-                      () => _placeholder(context, 'My Reviews')),
-                ]),
-                const SizedBox(height: 22),
-                _buildSection(context, 'PREFERENCES', [
-                  _Tile('Style Preferences', Icons.style_outlined,
-                      () => _navigate(context, const StylePreferencesScreen())),
-                  _Tile('Size Guide', Icons.straighten_outlined,
-                      () => _placeholder(context, 'Size Guide')),
-                  _Tile('Notifications', Icons.notifications_none_outlined,
-                      () => _placeholder(context, 'Notifications')),
-                  _Tile('Language & Region', Icons.language_outlined,
-                      () => _placeholder(context, 'Language & Region')),
-                ]),
-                const SizedBox(height: 22),
-                _buildSection(context, 'SUPPORT', [
-                  _Tile('Help Center', Icons.help_outline,
-                      () => _placeholder(context, 'Help Center')),
-                  _Tile('Returns & Exchanges', Icons.swap_horiz_outlined,
-                      () => _placeholder(context, 'Returns & Exchanges')),
-                  _Tile('Contact Us', Icons.mail_outline,
-                      () => _placeholder(context, 'Contact Us')),
-                  _Tile('About FleekFit', Icons.info_outline,
-                      () => _placeholder(context, 'About FleekFit')),
-                ]),
-                const SizedBox(height: 22),
+    return Scaffold(
+      backgroundColor: AppColors.softWhite,
+      body: SafeArea(
+        child: Consumer<ProfileProvider>(
+          builder: (context, provider, _) {
+            if (provider.isLoading && provider.profile == null) {
+              return const Center(
+                child: CircularProgressIndicator(
+                  valueColor: AlwaysStoppedAnimation<Color>(AppColors.matteBlack),
+                  strokeWidth: 2,
+                ),
+              );
+            }
 
-                // Dark mode tile
-                _buildDarkModeTile(context),
-                const SizedBox(height: 40),
+            final profile = provider.profile;
+            
+            // Prioritize fullName, fallback to email handle, then to 'Profile'
+            String displayName = 'Profile';
+            if (profile?.fullName != null && profile!.fullName!.isNotEmpty) {
+              displayName = profile.fullName!;
+            } else if (profile?.email != null && profile!.email!.isNotEmpty) {
+              displayName = profile.email!.split('@')[0];
+            }
 
-                // Sign out
-                GestureDetector(
-                  onTap: () => _showSignOutSheet(context),
-                  child: Text(
-                    'Sign Out',
+            final email = profile?.email ?? '';
+
+            return SingleChildScrollView(
+              padding: const EdgeInsets.only(bottom: 60),
+              child: Column(
+                children: [
+                  const SizedBox(height: 48),
+                  const ProfileAvatar(radius: 56),
+                  const SizedBox(height: 24),
+                  Text(
+                    displayName,
+                    style: AppTypography.heading.copyWith(
+                      fontSize: 22,
+                      color: AppColors.matteBlack,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    email,
                     style: GoogleFonts.manrope(
                       fontSize: 13,
                       fontWeight: FontWeight.w400,
                       color: AppColors.mutedNeutral,
                     ),
                   ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
+                  const SizedBox(height: 48),
 
-  // ─── Top Bar ───
+                  _buildSettingsSection(context, 'ACCOUNT', [
+                    _SettingsItem(
+                      title: 'Personal Information',
+                      onTap: () => _navigate(context, const PersonalInformationScreen()),
+                    ),
+                    _SettingsItem(
+                      title: 'Style Preferences',
+                      onTap: () => _showStylePreferencesModal(context),
+                    ),
+                    _SettingsItem(
+                      title: 'Saved Addresses',
+                      onTap: () => _navigate(context, const AddressManagementScreen()),
+                    ),
+                    _SettingsItem(
+                      title: 'Order History',
+                      onTap: () => _navigate(context, const OrdersScreen()),
+                    ),
+                  ]),
+                  
+                  if (provider.profile?.role == 'admin') ...[
+                    const SizedBox(height: 32),
+                    _buildSettingsSection(context, 'ADMINISTRATION', [
+                      _SettingsItem(
+                        title: 'Admin Dashboard',
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(builder: (_) => const AdminRouteGuard()),
+                          );
+                        },
+                      ),
+                    ]),
+                  ],
 
-  Widget _buildTopBar(BuildContext context) {
-    final topPadding = MediaQuery.of(context).padding.top;
+                  const SizedBox(height: 32),
+                  
+                  _buildSettingsSection(context, 'PREFERENCES', [
+                    _SettingsItem(
+                      title: 'Notifications',
+                      onTap: () {}, // Future step
+                    ),
+                    _SettingsItem(
+                      title: 'Language & Region',
+                      onTap: () {}, // Future step
+                    ),
+                  ]),
 
-    return Container(
-      padding: EdgeInsets.only(top: topPadding, left: 16, right: 16),
-      decoration: const BoxDecoration(
-        color: AppColors.softWhite,
-        border: Border(
-          bottom: BorderSide(color: AppColors.divider, width: 0.5),
-        ),
-      ),
-      child: SizedBox(
-        height: 56,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            const SizedBox(width: 22),
-            Text(
-              'MY PROFILE',
-              style: AppTypography.heading.copyWith(
-                fontSize: 18,
-                letterSpacing: 3.0,
-                color: AppColors.matteBlack,
-              ),
-            ),
-            GestureDetector(
-              onTap: () => _placeholder(context, 'Settings'),
-              child: const Icon(
-                Icons.settings_outlined,
-                size: 20,
-                color: AppColors.mutedNeutral,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+                  const SizedBox(height: 48),
 
-  // ─── User Header ───
-
-  Widget _buildUserHeader() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 32, 24, 0),
-      child: Column(
-        children: [
-          // Avatar
-          Stack(
-            children: [
-              Container(
-                width: 80,
-                height: 80,
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Color(0xFFE8E0D0),
-                ),
-                child: Center(
-                  child: Text(
-                    'BS',
-                    style: AppTypography.heading.copyWith(
-                      fontSize: 26,
-                      color: AppColors.matteBlack,
+                  GestureDetector(
+                    onTap: () => _handleLogout(context),
+                    child: Text(
+                      'SIGN OUT',
+                      style: GoogleFonts.manrope(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 2.0,
+                        color: AppColors.mutedNeutral,
+                      ),
                     ),
                   ),
-                ),
+                ],
               ),
-              Positioned(
-                bottom: 0,
-                right: 0,
-                child: Container(
-                  width: 26,
-                  height: 26,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: AppColors.softWhite,
-                    border: Border.all(color: AppColors.divider, width: 0.8),
-                  ),
-                  child: const Icon(
-                    Icons.edit_outlined,
-                    size: 12,
-                    color: AppColors.mutedNeutral,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-
-          // Name
-          Text(
-            'Bhavesh Sharma',
-            style: AppTypography.heading.copyWith(
-              fontSize: 22,
-              color: AppColors.matteBlack,
-            ),
-          ),
-          const SizedBox(height: 4),
-
-          // Email
-          Text(
-            'bhavesh@fleekfit.com',
-            style: GoogleFonts.manrope(
-              fontSize: 12,
-              fontWeight: FontWeight.w400,
-              color: AppColors.mutedNeutral,
-            ),
-          ),
-          const SizedBox(height: 22),
-
-          // Stats row
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
-            decoration: BoxDecoration(
-              color: const Color(0xFFE8E0D0).withValues(alpha: 0.3),
-              border: Border.all(color: AppColors.divider, width: 0.8),
-            ),
-            child: Row(
-              children: [
-                _statItem('12', 'ORDERS'),
-                _statDivider(),
-                _statItem('4', 'SAVED'),
-                _statDivider(),
-                _statItem('2', 'REVIEWS'),
-              ],
-            ),
-          ),
-        ],
+            );
+          },
+        ),
       ),
     );
   }
 
-  Widget _statItem(String number, String label) {
-    return Expanded(
-      child: Column(
-        children: [
-          Text(
-            number,
-            style: AppTypography.heading.copyWith(
-              fontSize: 20,
-              color: AppColors.matteBlack,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            style: GoogleFonts.manrope(
-              fontSize: 8,
-              fontWeight: FontWeight.w500,
-              letterSpacing: 2.0,
-              color: AppColors.mutedNeutral,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _statDivider() {
-    return Container(
-      width: 0.5,
-      height: 32,
-      color: AppColors.divider,
-    );
-  }
-
-  // ─── Section Group ───
-
-  Widget _buildSection(BuildContext context, String label, List<_Tile> tiles) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
+  Widget _buildSettingsSection(BuildContext context, String title, List<_SettingsItem> items) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Text(
+            title,
             style: GoogleFonts.manrope(
               fontSize: 9,
               fontWeight: FontWeight.w500,
@@ -404,122 +175,105 @@ class ProfileScreen extends StatelessWidget {
               color: AppColors.mutedNeutral,
             ),
           ),
-          const SizedBox(height: 10),
-          Container(
-            decoration: BoxDecoration(
-              border: Border.all(color: AppColors.divider, width: 0.8),
+        ),
+        const SizedBox(height: 16),
+        Container(
+          decoration: const BoxDecoration(
+            border: Border(
+              top: BorderSide(color: AppColors.divider, width: 0.8),
+              bottom: BorderSide(color: AppColors.divider, width: 0.8),
             ),
-            child: Column(
-              children: List.generate(tiles.length, (index) {
-                final tile = tiles[index];
-                final isLast = index == tiles.length - 1;
-                return Column(
-                  children: [
-                    _buildTile(tile),
-                    if (!isLast)
-                      Container(
-                        height: 0.5,
-                        margin: const EdgeInsets.symmetric(horizontal: 16),
-                        color: AppColors.divider,
+          ),
+          child: Column(
+            children: items.asMap().entries.map((entry) {
+              final isLast = entry.key == items.length - 1;
+              final item = entry.value;
+              return Column(
+                children: [
+                  ListTile(
+                    title: Text(
+                      item.title,
+                      style: GoogleFonts.manrope(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w400,
+                        color: AppColors.charcoal,
                       ),
-                  ],
-                );
-              }),
-            ),
+                    ),
+                    trailing: const Icon(
+                      Icons.chevron_right,
+                      size: 20,
+                      color: AppColors.mutedNeutral,
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 4),
+                    onTap: item.onTap,
+                  ),
+                  if (!isLast)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: Container(height: 0.5, color: AppColors.divider),
+                    ),
+                ],
+              );
+            }).toList(),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
-  Widget _buildTile(_Tile tile) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: tile.onTap,
-        splashColor: AppColors.divider.withValues(alpha: 0.3),
-        highlightColor: AppColors.divider.withValues(alpha: 0.2),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Row(
+  void _showStylePreferencesModal(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppColors.softWhite,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+      builder: (context) {
+        return Container(
+          height: MediaQuery.of(context).size.height * 0.7,
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(tile.icon, size: 18, color: AppColors.mutedNeutral),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Text(
-                  tile.label,
-                  style: GoogleFonts.manrope(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w400,
-                    color: AppColors.charcoal,
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'CURATE YOUR STYLE',
+                    style: AppTypography.heading.copyWith(
+                      fontSize: 16,
+                      color: AppColors.matteBlack,
+                      letterSpacing: 2.0,
+                    ),
                   ),
+                  GestureDetector(
+                    onTap: () => Navigator.of(context).pop(),
+                    child: const Icon(Icons.close, size: 24, color: AppColors.matteBlack),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Select aesthetics that resonate with you to personalize your recommendations.',
+                style: GoogleFonts.manrope(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w400,
+                  color: AppColors.mutedNeutral,
+                  height: 1.5,
                 ),
               ),
-              const Icon(
-                Icons.chevron_right,
-                size: 18,
-                color: AppColors.mutedNeutral,
-              ),
+              const SizedBox(height: 32),
+              const StylePreferenceSelector(),
             ],
           ),
-        ),
-      ),
-    );
-  }
-
-  // ─── Dark Mode Tile ───
-
-  Widget _buildDarkModeTile(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      child: GestureDetector(
-        onTap: () => _showDarkModeSnackbar(context),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          child: Row(
-            children: [
-              const Icon(
-                Icons.dark_mode_outlined,
-                size: 18,
-                color: AppColors.mutedNeutral,
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Text(
-                  'Dark Mode',
-                  style: GoogleFonts.manrope(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w400,
-                    color: AppColors.charcoal,
-                  ),
-                ),
-              ),
-              SizedBox(
-                height: 24,
-                child: Switch(
-                  value: false,
-                  onChanged: (_) => _showDarkModeSnackbar(context),
-                  activeThumbColor: AppColors.matteBlack,
-                  inactiveThumbColor: AppColors.mutedNeutral,
-                  inactiveTrackColor: AppColors.divider,
-                  trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
 
-// ─── Tile data ───
-
-class _Tile {
-  final String label;
-  final IconData icon;
+class _SettingsItem {
+  final String title;
   final VoidCallback onTap;
 
-  const _Tile(this.label, this.icon, this.onTap);
+  const _SettingsItem({required this.title, required this.onTap});
 }

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
 import '../home/home_screen.dart';
+import 'providers/auth_provider.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -34,6 +36,9 @@ class _LoginScreenState extends State<LoginScreen>
   late final AnimationController _underlineController;
   late final Animation<double> _underlinePosition;
 
+  // Track signup success for email verification message
+  bool _showVerificationMessage = false;
+
   @override
   void initState() {
     super.initState();
@@ -63,7 +68,12 @@ class _LoginScreenState extends State<LoginScreen>
 
   void _switchMode(bool signIn) {
     if (signIn == _isSignIn) return;
-    setState(() => _isSignIn = signIn);
+    final authProvider = context.read<AuthProvider>();
+    authProvider.clearError();
+    setState(() {
+      _isSignIn = signIn;
+      _showVerificationMessage = false;
+    });
     if (signIn) {
       _underlineController.reverse();
     } else {
@@ -72,7 +82,7 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   void _navigateToHome() {
-    Navigator.of(context).pushReplacement(
+    Navigator.of(context).pushAndRemoveUntil(
       PageRouteBuilder(
         pageBuilder: (context, animation, secondaryAnimation) =>
             const HomeScreen(),
@@ -81,7 +91,78 @@ class _LoginScreenState extends State<LoginScreen>
         },
         transitionDuration: const Duration(milliseconds: 500),
       ),
+      (route) => false,
     );
+  }
+
+  Future<void> _handleEmailAuth() async {
+    final authProvider = context.read<AuthProvider>();
+    if (authProvider.isLoading) return;
+
+    if (_isSignIn) {
+      // ─── Sign In ───
+      final email = _signInEmailController.text.trim();
+      final password = _signInPasswordController.text;
+
+      if (email.isEmpty || password.isEmpty) {
+        authProvider.clearError();
+        // Use a small delay so the provider can set the error
+        await Future.delayed(Duration.zero);
+        return;
+      }
+
+      final success = await authProvider.signInWithEmail(email, password);
+      if (success && mounted) {
+        _navigateToHome();
+      }
+    } else {
+      // ─── Sign Up ───
+      final name = _signUpNameController.text.trim();
+      final email = _signUpEmailController.text.trim();
+      final password = _signUpPasswordController.text;
+      final confirm = _signUpConfirmController.text;
+
+      if (name.isEmpty || email.isEmpty || password.isEmpty) {
+        return;
+      }
+
+      if (password != confirm) {
+        // Show inline error via provider pattern
+        return;
+      }
+
+      if (password.length < 6) {
+        return;
+      }
+
+      final success = await authProvider.signUpWithEmail(
+        email,
+        password,
+        fullName: name,
+      );
+
+      if (success && mounted) {
+        setState(() => _showVerificationMessage = true);
+        // After signup, switch to sign-in mode so user can log in
+        // after verifying email
+        Future.delayed(const Duration(seconds: 3), () {
+          if (mounted && _showVerificationMessage) {
+            _switchMode(true);
+            setState(() => _showVerificationMessage = false);
+          }
+        });
+      }
+    }
+  }
+
+  Future<void> _handleGoogleSignIn() async {
+    final authProvider = context.read<AuthProvider>();
+    if (authProvider.isLoading) return;
+
+    final success = await authProvider.signInWithGoogle();
+    if (success && mounted) {
+      _navigateToHome();
+    }
   }
 
   @override
@@ -113,6 +194,12 @@ class _LoginScreenState extends State<LoginScreen>
                         _buildModeToggle(),
 
                         const SizedBox(height: 36),
+
+                        // ─── Verification message ───
+                        if (_showVerificationMessage) _buildVerificationNote(),
+
+                        // ─── Error message ───
+                        _buildErrorMessage(),
 
                         // ─── Form fields ───
                         AnimatedSwitcher(
@@ -164,6 +251,75 @@ class _LoginScreenState extends State<LoginScreen>
     );
   }
 
+  // ─── Verification Note ───
+
+  Widget _buildVerificationNote() {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 24.0),
+      child: AnimatedOpacity(
+        opacity: _showVerificationMessage ? 1.0 : 0.0,
+        duration: const Duration(milliseconds: 400),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+          decoration: BoxDecoration(
+            color: const Color(0xFFE8E0D0).withValues(alpha: 0.4),
+            border: Border.all(color: AppColors.divider, width: 0.8),
+          ),
+          child: Column(
+            children: [
+              Text(
+                'Account created successfully.',
+                style: GoogleFonts.manrope(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.charcoal,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Please check your email to verify your account.',
+                style: GoogleFonts.manrope(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w400,
+                  color: AppColors.mutedNeutral,
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ─── Error Message ───
+
+  Widget _buildErrorMessage() {
+    return Consumer<AuthProvider>(
+      builder: (context, auth, _) {
+        if (auth.errorMessage == null) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 20.0),
+          child: AnimatedOpacity(
+            opacity: auth.errorMessage != null ? 1.0 : 0.0,
+            duration: const Duration(milliseconds: 300),
+            child: Text(
+              auth.errorMessage!,
+              style: GoogleFonts.manrope(
+                fontSize: 12,
+                fontWeight: FontWeight.w400,
+                color: const Color(0xFF8B5E5E),
+                height: 1.4,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   // ─── Logo Header ───
 
   Widget _buildLogoHeader() {
@@ -185,6 +341,27 @@ class _LoginScreenState extends State<LoginScreen>
             letterSpacing: 6.0,
             color: AppColors.mutedNeutral,
           ),
+        ),
+        const SizedBox(height: 20),
+        Text(
+          'Welcome to FleekFit',
+          style: AppTypography.display.copyWith(
+            fontSize: 28,
+            fontWeight: FontWeight.w300,
+            color: AppColors.matteBlack,
+            letterSpacing: 1.0,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Sign in to continue your curated fashion experience.',
+          style: GoogleFonts.manrope(
+            fontSize: 12,
+            fontWeight: FontWeight.w400,
+            color: AppColors.mutedNeutral,
+            height: 1.5,
+          ),
+          textAlign: TextAlign.center,
         ),
       ],
     );
@@ -295,6 +472,7 @@ class _LoginScreenState extends State<LoginScreen>
           onToggleVisibility: () {
             setState(() => _signInPasswordVisible = !_signInPasswordVisible);
           },
+          onSubmitted: (_) => _handleEmailAuth(),
         ),
         const SizedBox(height: 14),
         Align(
@@ -352,6 +530,7 @@ class _LoginScreenState extends State<LoginScreen>
           onToggleVisibility: () {
             setState(() => _signUpConfirmVisible = !_signUpConfirmVisible);
           },
+          onSubmitted: (_) => _handleEmailAuth(),
         ),
       ],
     );
@@ -360,25 +539,42 @@ class _LoginScreenState extends State<LoginScreen>
   // ─── Primary Button ───
 
   Widget _buildPrimaryButton() {
-    return SizedBox(
-      width: double.infinity,
-      height: 52,
-      child: TextButton(
-        onPressed: _navigateToHome,
-        style: TextButton.styleFrom(
-          backgroundColor: AppColors.matteBlack,
-          shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.zero,
+    return Consumer<AuthProvider>(
+      builder: (context, auth, _) {
+        return AnimatedOpacity(
+          opacity: auth.isLoading ? 0.6 : 1.0,
+          duration: const Duration(milliseconds: 200),
+          child: SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: TextButton(
+              onPressed: auth.isLoading ? null : _handleEmailAuth,
+              style: TextButton.styleFrom(
+                backgroundColor: AppColors.matteBlack,
+                shape: const RoundedRectangleBorder(
+                  borderRadius: BorderRadius.zero,
+                ),
+                splashFactory: NoSplash.splashFactory,
+              ),
+              child: auth.isLoading
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 1.5,
+                        color: AppColors.softWhite,
+                      ),
+                    )
+                  : Text(
+                      _isSignIn ? 'SIGN IN' : 'CREATE ACCOUNT',
+                      style: AppTypography.button.copyWith(
+                        letterSpacing: 4.0,
+                      ),
+                    ),
+            ),
           ),
-          splashFactory: NoSplash.splashFactory,
-        ),
-        child: Text(
-          _isSignIn ? 'SIGN IN' : 'CREATE ACCOUNT',
-          style: AppTypography.button.copyWith(
-            letterSpacing: 4.0,
-          ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -411,46 +607,54 @@ class _LoginScreenState extends State<LoginScreen>
   // ─── Google Sign In Button ───
 
   Widget _buildGoogleButton() {
-    return SizedBox(
-      width: double.infinity,
-      height: 52,
-      child: TextButton(
-        onPressed: _navigateToHome,
-        style: TextButton.styleFrom(
-          backgroundColor: AppColors.softWhite,
-          shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.zero,
-            side: BorderSide(
-              color: AppColors.divider,
-              width: 0.8,
+    return Consumer<AuthProvider>(
+      builder: (context, auth, _) {
+        return AnimatedOpacity(
+          opacity: auth.isLoading ? 0.6 : 1.0,
+          duration: const Duration(milliseconds: 200),
+          child: SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: TextButton(
+              onPressed: auth.isLoading ? null : _handleGoogleSignIn,
+              style: TextButton.styleFrom(
+                backgroundColor: AppColors.softWhite,
+                shape: const RoundedRectangleBorder(
+                  borderRadius: BorderRadius.zero,
+                  side: BorderSide(
+                    color: AppColors.divider,
+                    width: 0.8,
+                  ),
+                ),
+                splashFactory: NoSplash.splashFactory,
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  // Google "G" logo text
+                  Text(
+                    'G',
+                    style: GoogleFonts.manrope(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.charcoal,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Text(
+                    'Continue with Google',
+                    style: GoogleFonts.manrope(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w400,
+                      color: AppColors.charcoal,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-          splashFactory: NoSplash.splashFactory,
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            // Google "G" logo text
-            Text(
-              'G',
-              style: GoogleFonts.manrope(
-                fontSize: 18,
-                fontWeight: FontWeight.w500,
-                color: AppColors.charcoal,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Text(
-              'Continue with Google',
-              style: GoogleFonts.manrope(
-                fontSize: 13,
-                fontWeight: FontWeight.w400,
-                color: AppColors.charcoal,
-              ),
-            ),
-          ],
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -494,6 +698,7 @@ class _MinimalField extends StatefulWidget {
   final bool isPassword;
   final bool passwordVisible;
   final VoidCallback? onToggleVisibility;
+  final ValueChanged<String>? onSubmitted;
 
   const _MinimalField({
     required this.label,
@@ -502,6 +707,7 @@ class _MinimalField extends StatefulWidget {
     this.isPassword = false,
     this.passwordVisible = false,
     this.onToggleVisibility,
+    this.onSubmitted,
   });
 
   @override
@@ -536,6 +742,10 @@ class _MinimalFieldState extends State<_MinimalField> {
             controller: widget.controller,
             keyboardType: widget.keyboardType,
             obscureText: widget.isPassword && !widget.passwordVisible,
+            onSubmitted: widget.onSubmitted,
+            textInputAction: widget.onSubmitted != null
+                ? TextInputAction.go
+                : TextInputAction.next,
             style: GoogleFonts.manrope(
               fontSize: 15,
               fontWeight: FontWeight.w400,
@@ -547,7 +757,7 @@ class _MinimalFieldState extends State<_MinimalField> {
               isDense: true,
               contentPadding: const EdgeInsets.only(bottom: 10.0),
               border: InputBorder.none,
-              enabledBorder: UnderlineInputBorder(
+              enabledBorder: const UnderlineInputBorder(
                 borderSide: BorderSide(
                   color: AppColors.divider,
                   width: 0.8,
