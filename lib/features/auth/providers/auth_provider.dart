@@ -174,7 +174,7 @@ class AuthProvider extends ChangeNotifier {
       _setLoading(false);
       return false;
     } catch (e) {
-      _setError('Google sign-in is temporarily unavailable.');
+      _setError(e.toString());
       _setLoading(false);
       return false;
     }

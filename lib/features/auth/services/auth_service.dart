@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import '../../../core/services/supabase_service.dart';
 
 /// Service layer that handles direct communication with Supabase auth API.
@@ -62,28 +64,35 @@ class AuthService {
   }
 
   Future<AuthResponse> _signInWithGoogleNative() async {
+    final webClientId = dotenv.env['GOOGLE_WEB_CLIENT_ID'];
+    
     final GoogleSignIn googleSignIn = GoogleSignIn(
+      serverClientId: webClientId,
       scopes: ['email', 'profile'],
     );
 
-    final googleUser = await googleSignIn.signIn();
-    if (googleUser == null) {
-      throw const AuthException('Google sign-in was cancelled.');
+    try {
+      final googleUser = await googleSignIn.signIn();
+      if (googleUser == null) {
+        throw const AuthException('Google sign-in was cancelled.');
+      }
+
+      final googleAuth = await googleUser.authentication;
+      final idToken = googleAuth.idToken;
+      final accessToken = googleAuth.accessToken;
+
+      if (idToken == null) {
+        throw const AuthException('Could not retrieve Google credentials.');
+      }
+
+      return await _client.auth.signInWithIdToken(
+        provider: OAuthProvider.google,
+        idToken: idToken,
+        accessToken: accessToken,
+      );
+    } on PlatformException catch (e) {
+      throw AuthException('Native Sign In Error: ${e.code} - ${e.message}');
     }
-
-    final googleAuth = await googleUser.authentication;
-    final idToken = googleAuth.idToken;
-    final accessToken = googleAuth.accessToken;
-
-    if (idToken == null) {
-      throw const AuthException('Could not retrieve Google credentials.');
-    }
-
-    return await _client.auth.signInWithIdToken(
-      provider: OAuthProvider.google,
-      idToken: idToken,
-      accessToken: accessToken,
-    );
   }
 
   Future<AuthResponse> _signInWithGoogleWeb() async {
